@@ -79,9 +79,9 @@ export const ILLUS = {
     <text x="10" y="20" font-size="11" fill="${C.bad}">desde arriba / cortada</text>
     ${mark(false)}`),
 
-  'ventana-lateral': topView('lateral', true),
-  'ventana-delante': topView('delante', false),
-  'ventana-detras': topView('detras', false),
+  'ventana-lateral': topView('lateral', null),
+  'ventana-delante': topView('delante', null),
+  'ventana-detras': topView('detras', null),
   'ventana-ninguna': topView('ninguna', null),
 
   'a4-bien': wrap(`

@@ -54,7 +54,7 @@ function visible(q) { return !q.showIf || q.showIf(state.a); }
 function renderQ(q) {
   if (!visible(q)) return '';
   const v = state.a[q.id];
-  const ref = q.ref ? `<span class="ref">${esc(q.ref)}</span>` : '';
+  const ref = ''; // las referencias normativas no se muestran para no condicionar las respuestas
   const hint = q.hint ? `<span class="hint">${esc(q.hint)}</span>` : '';
   let input = '';
   switch (q.type) {
@@ -87,6 +87,11 @@ function renderQ(q) {
       input = `<div class="num"><input type="number" inputmode="decimal" name="${q.id}" value="${v ?? ''}" min="${q.min}" max="${q.max}" step="any"><span>${esc(q.unit)}</span></div>`;
       break;
   }
+  if (q.auto) {
+    // Medida automática: no se pide; se muestra el valor calculado y se puede corregir si hace falta
+    const shown = v !== undefined && v !== '' ? `<b>${esc(Math.round(v))} ${esc(q.unit)}</b> (calculado automáticamente)` : '<i>Se calculará con la medición</i>';
+    return `<details class="q auto" data-q="${q.id}"><summary>${esc(q.label)}: ${shown}</summary><p class="hint">Solo si quieres corregirlo o la medición no ha funcionado:</p>${input}</details>`;
+  }
   return `<div class="q" data-q="${q.id}"><div class="label">${esc(q.label)}${q.optional ? ' <i>(opcional)</i>' : ''}</div>${ref}${hint}${input}</div>`;
 }
 
@@ -114,11 +119,15 @@ function setAnswer(id, val) {
   state.a[id] = val; save();
   const inp = document.querySelector(`input[name="${id}"]`);
   if (inp) { inp.value = val; inp.classList.add('flash'); setTimeout(() => inp.classList.remove('flash'), 900); }
+  const sum = document.querySelector(`details[data-q="${id}"] summary b`);
+  if (sum) sum.textContent = `${Math.round(val)} ${sum.textContent.split(' ').slice(1).join(' ')}`;
+  else { const d = document.querySelector(`details[data-q="${id}"] summary`); const q = STEPS[state.step].questions.find(x => x.id === id);
+    if (d && q) d.innerHTML = `${esc(q.label)}: <b>${esc(Math.round(val))} ${esc(q.unit)}</b> (calculado automáticamente)`; }
 }
 
 function next(step) {
   if (step.id === 'inicio' && !state.a.consent) { alertBox('Marca la casilla para continuar.'); return; }
-  const pending = step.questions.filter(q => visible(q) && !q.optional && q.type !== 'check' &&
+  const pending = step.questions.filter(q => visible(q) && !q.optional && !q.auto && q.type !== 'check' &&
     (state.a[q.id] === undefined || state.a[q.id] === '' || (Array.isArray(state.a[q.id]) && !state.a[q.id].length)));
   if (pending.length && !state._skipWarn) {
     pending.forEach(q => document.querySelector(`[data-q="${q.id}"]`)?.classList.add('missing'));
@@ -154,9 +163,8 @@ function status(el, msg, cls = '') { const s = $('.status', el); s.className = '
 
 const WIDGETS = {
   glareDesk(el) {
-    el.innerHTML = `<h3>Foto de la mesa: ¿hace brillos?</h3>
-      <div class="pair-wrap">${figure('mesa-mate-bien', 'Mesa mate: la luz no se refleja')}${figure('mesa-mate-mal', 'Mesa brillante: se ve el reflejo de la lámpara o la ventana')}</div>
-      <p>Siéntate en tu sitio con las luces como siempre y haz una foto de la mesa <b>desde tu posición, mirando hacia la pantalla</b>. Buscamos zonas donde la luz se refleja.</p>
+    el.innerHTML = `<h3>Foto de la superficie de la mesa</h3>
+      <p>Siéntate en tu sitio, con las luces como las tienes al trabajar, y haz una foto de la mesa <b>desde tu posición, mirando hacia la pantalla</b>.</p>
       ${photoInput('📷 Hacer foto de la mesa')}
       <div class="status"></div><canvas class="out" hidden></canvas>`;
     $('input', el).onchange = async e => {
@@ -166,8 +174,8 @@ const WIDGETS = {
       const r = V.analyzeGlare(img, cv, 'mesa');
       state.m.glareDesk = { fraction: r.fraction, glare: r.glare }; save();
       status(el, r.glare
-        ? `⚠️ Se detectan brillos en el ${(r.fraction * 100).toFixed(1)} % de la superficie (marcados en rojo). Probablemente la mesa no es mate.`
-        : `✅ No se detectan brillos importantes (${(r.fraction * 100).toFixed(1)} %).`, r.glare ? 'warn' : 'ok');
+        ? `Foto analizada: se han detectado brillos (en rojo).`
+        : `Foto analizada.`, 'ok');
       URL.revokeObjectURL(img.src);
     };
   },
@@ -292,8 +300,7 @@ const WIDGETS = {
   },
 
   glareScreen(el) {
-    el.innerHTML = `<h3>Foto de la pantalla apagada: ¿hay reflejos?</h3>
-      <div class="pair-wrap">${figure('reflejo-bien', 'Pantalla negra y uniforme')}${figure('reflejo-mal', 'Se ve reflejada la ventana o una lámpara')}</div>
+    el.innerHTML = `<h3>Foto de la pantalla apagada</h3>
       <p>Apaga la pantalla (o pon una imagen negra) y hazle una foto <b>desde tu posición de trabajo, a la altura de tus ojos</b>, que la pantalla ocupe casi toda la foto.</p>
       ${photoInput('📷 Foto de la pantalla apagada')}
       <div class="status"></div><canvas class="out" hidden></canvas>`;
@@ -302,15 +309,18 @@ const WIDGETS = {
       const img = await loadImage(f); const cv = $('canvas', el); cv.hidden = false;
       const r = V.analyzeGlare(img, cv, 'pantalla');
       state.m.glareScreen = { fraction: r.fraction, glare: r.glare }; save();
-      status(el, r.glare ? `⚠️ Hay reflejos en el ${(r.fraction * 100).toFixed(1)} % de la pantalla (en rojo).` : '✅ No se aprecian reflejos.', r.glare ? 'warn' : 'ok');
+      status(el, r.glare ? 'Foto analizada: se han detectado reflejos (en rojo).' : 'Foto analizada.', 'ok');
     };
   },
 
   posture(el) {
-    el.innerHTML = `${photoInput('📷 Hacer o subir la foto lateral')}
+    el.innerHTML = `<div class="num"><label for="estatura"><b>¿Cuánto mides?</b>&nbsp;</label><input type="number" id="estatura" inputmode="numeric" min="120" max="220" value="${state.a.u_estatura ?? ''}"><span>cm</span></div>
+      <p class="hint">Tu estatura sirve de escala para convertir la foto en centímetros.</p>
+      ${photoInput('📷 Hacer o subir la foto lateral')}
       <div class="status"></div><div class="tapzone"><canvas class="out" hidden></canvas></div><div class="res"></div>`;
     const cv = $('canvas', el);
-    let img, res, s, waitingTop = false;
+    let img, res, s, meas, waitingTop = false;
+    $('#estatura', el).onchange = e => { state.a.u_estatura = +e.target.value || undefined; save(); };
     const draw = () => {
       const g = cv.getContext('2d');
       g.drawImage(img, 0, 0, cv.width, cv.height);
@@ -322,22 +332,37 @@ const WIDGETS = {
       });
       g.fillStyle = '#facc15';
       Object.values(P).forEach(p => { g.beginPath(); g.arc(...sc(p), cv.width / 150, 0, 7); g.fill(); });
-      if (res.top) {
+      if (meas && meas.screenBox) { const b = meas.screenBox; g.strokeStyle = '#3b82f6'; g.strokeRect(b.originX * s, b.originY * s, b.width * s, b.height * s); }
+      const top = res.top || (meas && meas.top);
+      if (top) {
         g.strokeStyle = '#3b82f6'; g.setLineDash([8, 6]);
-        g.beginPath(); g.moveTo(...sc(P.eye)); g.lineTo(res.top.x * s, res.top.y * s); g.stroke(); g.setLineDash([]);
+        g.beginPath(); g.moveTo(...sc(P.eye)); g.lineTo(top.x * s, top.y * s); g.stroke(); g.setLineDash([]);
       }
     };
     const show = () => {
-      const r = res;
-      $('.res', el).innerHTML = `<table class="angles">
-        <tr><th>Medida</th><th>Valor</th><th>Referencia</th></tr>
-        <tr><td>Rodilla</td><td>${Math.round(r.rodilla)}°</td><td>≈ 90° (75–115°)</td></tr>
-        <tr><td>Codo</td><td>${Math.round(r.codo)}°</td><td>≈ 90° (75–125°)</td></tr>
-        <tr><td>Cadera (tronco–muslo)</td><td>${Math.round(r.cadera)}°</td><td>90–110°</td></tr>
-        <tr><td>Inclinación del cuello</td><td>${Math.round(r.cuello)}°</td><td>&lt; 25°</td></tr>
-        ${r.gazeTop !== undefined ? `<tr><td>Borde superior de la pantalla</td><td>${Math.round(r.gazeTop)}° bajo los ojos</td><td>0–30°</td></tr>` : ''}
+      const r = res, m = meas || {};
+      const row = (n, v) => v === undefined || v === null || Number.isNaN(v) ? '' : `<tr><td>${n}</td><td>${v}</td></tr>`;
+      $('.res', el).innerHTML = `<table class="angles"><tr><th>Medida calculada</th><th>Valor</th></tr>
+        ${row('Altura de la mesa', m.mesa !== undefined ? `${m.mesa} cm` : null)}
+        ${row('Altura del asiento', m.asiento !== undefined ? `${m.asiento} cm` : null)}
+        ${row('Distancia ojos–pantalla', m.distPantalla !== undefined ? `${m.distPantalla} cm` : null)}
+        ${row('Borde superior de la pantalla', r.gazeTop !== undefined ? `${Math.round(r.gazeTop)}° ${r.gazeTop >= 0 ? 'bajo' : 'sobre'} los ojos` : null)}
+        ${row('Ángulo de rodilla', `${Math.round(r.rodilla)}°`)}
+        ${row('Ángulo de codo', `${Math.round(r.codo)}°`)}
+        ${row('Ángulo tronco–muslo', `${Math.round(r.cadera)}°`)}
+        ${row('Inclinación del cuello', `${Math.round(r.cuello)}°`)}
       </table>
-      ${r.missing.length ? `<p class="warn">Algunos puntos se ven poco (${r.missing.join(', ')}). Si puedes, repite la foto con el cuerpo entero visible.</p>` : ''}`;
+      <p class="hint">Estimación a partir de la foto (margen aproximado de ±5 cm en las alturas).${m.ok && !m.plausible ? ' Algún valor parece raro: repite la foto con el cuerpo entero y los pies visibles.' : ''}</p>
+      ${r.missing.length ? `<p class="warn">Algunos puntos del cuerpo se ven poco. Si puedes, repite la foto con el cuerpo entero visible.</p>` : ''}`;
+    };
+    const commit = () => {
+      state.m.posture = { ok: true, rodilla: res.rodilla, codo: res.codo, cadera: res.cadera, cuello: res.cuello, tronco: res.tronco, gazeTop: res.gazeTop, missing: res.missing };
+      if (meas && meas.ok) {
+        state.m.photoMeasures = { mesa: meas.mesa, asiento: meas.asiento, distPantalla: meas.distPantalla, plausible: meas.plausible };
+        if (meas.plausible) { state.a.m_altura = meas.mesa; state.a.s_asiento_alt = meas.asiento; }
+        if (meas.distPantalla && !state.m.face) state.a.pa_dist = meas.distPantalla;
+      }
+      save();
     };
     cv.addEventListener('click', e => {
       if (!waitingTop) return;
@@ -345,28 +370,33 @@ const WIDGETS = {
       const x = (e.clientX - b.left) * cv.width / b.width / s, y = (e.clientY - b.top) * cv.height / b.height / s;
       res.top = { x, y };
       res.gazeTop = V.gazeToScreenTop(res.points.eye, res.top, res.facing);
+      if (meas && meas.ok) meas.distPantalla = Math.round(Math.abs(x - res.points.eye.x) / meas.pxPerCm);
       waitingTop = false;
-      state.m.posture = pick(res); save();
-      draw(); show();
-      status(el, '✅ Postura analizada. Puedes repetir la foto si quieres.', 'ok');
+      commit(); draw(); show();
+      status(el, '✅ Foto analizada. Puedes repetirla si quieres.', 'ok');
     });
-    $('input', el).onchange = async e => {
+    $('input[type=file]', el).onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
+      const H = +$('#estatura', el).value;
+      if (!H || H < 120 || H > 220) { alertBox('Escribe primero tu estatura en cm.'); e.target.value = ''; return; }
+      state.a.u_estatura = H; save();
       img = await loadImage(f);
       s = Math.min(1, 1600 / img.naturalWidth);
       cv.width = img.naturalWidth * s; cv.height = img.naturalHeight * s; cv.hidden = false;
-      draw();
-      status(el, 'Analizando la postura en tu dispositivo…');
+      res = null; meas = null; draw();
+      status(el, 'Analizando la foto en tu dispositivo…');
       try {
         res = await V.analyzePosture(img);
         if (!res.ok) { status(el, res.error, 'warn'); return; }
-        draw(); show();
-        state.m.posture = pick(res); save();
-        waitingTop = true;
-        status(el, 'Ahora <b>toca en la foto el borde superior de la pantalla</b>.', 'info');
+        let box = null;
+        try { box = await V.findScreen(img); } catch (err) { console.warn(err); }
+        meas = V.bodyMeasures(res, H, box);
+        if (meas.ok) { meas.screenBox = box; if (meas.top) { res.top = meas.top; res.gazeTop = meas.gazeTop; } }
+        draw(); show(); commit();
+        if (!box) { waitingTop = true; status(el, 'No he encontrado la pantalla en la foto. <b>Toca el borde superior de la pantalla</b>.', 'info'); }
+        else status(el, '✅ Foto analizada. Si el recuadro azul no es la pantalla, repite la foto.', 'ok');
       } catch (err) { status(el, 'No se ha podido analizar: ' + esc(err.message), 'warn'); }
     };
-    const pick = r => ({ ok: true, rodilla: r.rodilla, codo: r.codo, cadera: r.cadera, cuello: r.cuello, tronco: r.tronco, gazeTop: r.gazeTop, missing: r.missing });
   },
 
   light(el) {
@@ -470,8 +500,6 @@ function drawChart(cv, data) {
   const g = cv.getContext('2d'), w = cv.width, h = cv.height;
   g.clearRect(0, 0, w, h);
   const y = v => h - (Math.min(Math.max(v, 20), 100) - 20) / 80 * h;
-  g.strokeStyle = '#dc2626'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, y(55)); g.lineTo(w, y(55)); g.stroke(); g.setLineDash([]);
-  g.fillStyle = '#dc2626'; g.font = '10px sans-serif'; g.fillText('55 dB(A)', 4, y(55) - 3);
   g.strokeStyle = '#2563eb'; g.beginPath();
   data.forEach((v, i) => { const x = i / Math.max(data.length - 1, 1) * w; i ? g.lineTo(x, y(v)) : g.moveTo(x, y(v)); });
   g.stroke();
@@ -562,9 +590,9 @@ function loadDemo() {
   state.a = {
     consent: true, p_tarea: 'oficina', p_horas: 7, p_pct: 'mas30', p_equipo: 'portatil', p_visita: 'no',
     e_tipo: 'dormitorio', e_exclusivo: 'no', e_puerta: 'si', e_superficie: 11, e_espacio_silla: 'si', e_orden: 'si', e_ventana: 'detras', e_cortinas: 'si',
-    m_altura: 74, m_ancho: 100, m_fondo: 60, m_piernas_alto: 68, m_piernas_ancho: 80, m_espacio_teclado: 'si', m_mate: 'brillante',
+    u_estatura: 172, m_altura: 74, m_cabe: 'no', m_piernas: 'si', m_espacio_teclado: 'si', m_mate: 'brillante',
     s_altura_reg: 'no', s_respaldo_reg: 'no', s_lumbar: 'no', s_ruedas: 'no', s_reposabrazos: 'no', s_transpirable: 'si', s_asiento_alt: 46, s_pies: 'si',
-    pa_orientable: 'si', pa_brillo: 'si', pa_estable: 'si', pa_altura: 'muy', pa_teclado_ext: 'no', pa_raton_ext: 'si', pa_soporte: 'no', pa_dist: 52,
+    pa_orientable: 'si', pa_brillo: 'si', pa_estable: 'si', pa_teclado_ext: 'no', pa_raton_ext: 'si', pa_soporte: 'no', pa_dist: 52,
     i_lux_m: 620, i_lux_t: 310, i_natural: 'si', i_artificial: 'si', i_flexo: 'no', i_deslumbra: 'no',
     r_laeq: 58, r_fuentes: ['trafico', 'convivientes'], r_molesta: 3, r_llamadas: 'no',
     t_temp: 22, t_hum: 48, t_calef: 'si', t_aire: 'no', t_ventila: 'si', t_inv: 'bien', t_ver: 'calor',

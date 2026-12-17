@@ -79,3 +79,5 @@ ul.items li{padding:6px 0;border-bottom:1px solid #f1f5f9}
 #toast.show{transform:translateX(-50%) translateY(0);visibility:visible}
 footer{text-align:center;font-size:12px;color:var(--mut);padding:20px}
 @media print{.top,.no-print,footer,#toast{display:none!important}body{background:#fff}.verdict{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+details.q.auto summary{color:var(--ink);font-weight:600}details.q.auto summary b{color:var(--blue)}
+[hidden]{display:none!important}

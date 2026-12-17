@@ -39,7 +39,9 @@ export function evaluate(a, m = {}) {
   }
   if ((has(a.m_piernas_alto) && +a.m_piernas_alto < 65) || (has(a.m_piernas_ancho) && +a.m_piernas_ancho < 60))
     add('Mesa', 'ambar', 'El hueco para las piernas es insuficiente (mínimo 65 cm de alto y 60 cm de ancho).', 'Facilitar una mesa con hueco libre suficiente.', 'Retirar objetos de debajo de la mesa.', 'Guía técnica PVD');
-  if (no(a.m_espacio_teclado)) add('Mesa', 'ambar', 'No quedan 10 cm delante del teclado para apoyar las manos.', '', 'Retirar el teclado hacia el fondo de la mesa.', 'RD 488/1997, anexo 1.c');
+  if (no(a.m_espacio_teclado)) add('Mesa', 'ambar', 'No puede apoyar las manos delante del teclado (se recomiendan 10 cm).', '', 'Retirar el teclado hacia el fondo de la mesa.', 'RD 488/1997, anexo 1.c');
+  if (no(a.m_cabe)) add('Mesa', 'ambar', 'La superficie de la mesa no es suficiente para pantalla, teclado, ratón y documentos.', 'Facilitar una mesa de dimensiones suficientes (recomendado 120 × 80 cm) o un brazo para el monitor.', '', 'RD 488/1997, anexo 1.d');
+  if (no(a.m_piernas)) add('Mesa', 'ambar', 'No hay hueco suficiente para las piernas debajo de la mesa.', 'Facilitar una mesa con hueco libre (mínimo 65 cm de alto y 60 cm de ancho).', 'Retirar objetos de debajo de la mesa.', 'RD 488/1997, anexo 1.d');
   const glareDesk = m.glareDesk;
   if (a.m_mate === 'brillante' || (glareDesk && glareDesk.glare && a.m_mate !== 'mate'))
     add('Mesa', 'ambar', `La superficie de la mesa es brillante${glareDesk && glareDesk.glare ? ' (la foto muestra reflejos)' : ''}.`, 'Facilitar un tapete de escritorio mate o una mesa de acabado mate.', '', 'RD 488/1997, anexo 1.d');

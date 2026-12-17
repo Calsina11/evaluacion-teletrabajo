@@ -75,8 +75,47 @@ export async function analyzePosture(img) {
     cuello: fromVertical(F.ear, F.sh),       // + = cabeza adelantada / flexión
     W, H
   };
-  // pies en el suelo: tobillo por debajo de la rodilla aprox. la longitud de la pierna
+  // talón y punta del pie (para estimar el suelo)
+  const foot = side === 'izquierdo' ? [L[29], L[31]] : [L[30], L[32]];
+  result.footY = Math.max(foot[0].y, foot[1].y);
+  result.footVis = Math.min(foot[0].v, foot[1].v);
   return result;
+}
+
+// Proporciones antropométricas respecto a la estatura H (Drillis y Contini, 1966):
+// pierna (rodilla-tobillo) 0,246·H, muslo (cadera-rodilla) 0,245·H,
+// brazo (hombro-codo) 0,186·H, antebrazo (codo-muñeca) 0,146·H.
+const SEG = [['knee', 'ank', 0.246], ['hip', 'knee', 0.245], ['sh', 'el', 0.186], ['el', 'wr', 0.146]];
+
+// Medidas del puesto a partir de la foto lateral y la estatura del trabajador.
+// Devuelve alturas en cm (mesa, asiento), distancia ojos-pantalla y ángulo al borde de la pantalla.
+export function bodyMeasures(res, statureCm, screenBox = null) {
+  const P = res.points;
+  const scales = SEG.filter(([a, b]) => P[a].v > 0.5 && P[b].v > 0.5)
+    .map(([a, b, k]) => Math.hypot(P[a].x - P[b].x, P[a].y - P[b].y) / (k * statureCm));
+  if (scales.length < 2) return { ok: false, error: 'No se ven bien las piernas y los brazos para calcular la escala.' };
+  scales.sort((x, y) => x - y);
+  const s = scales[Math.floor(scales.length / 2)]; // píxeles por cm
+  const floorY = res.footY + 1 * s;
+  const out = { ok: true, pxPerCm: s };
+  // Mesa: la muñeca, con las manos en el teclado, queda unos 4 cm por encima del tablero
+  out.mesa = Math.round((floorY - P.wr.y) / s - 4);
+  // Asiento: el centro de la cadera queda ~5,5 % de la estatura por encima del asiento
+  out.asiento = Math.round((floorY - P.hip.y) / s - 0.055 * statureCm);
+  if (screenBox) {
+    const near = res.facing > 0 ? screenBox.originX : screenBox.originX + screenBox.width;
+    out.distPantalla = Math.round(Math.abs(near - P.eye.x) / s);
+    out.top = { x: near, y: screenBox.originY };
+    out.gazeTop = gazeToScreenTop(P.eye, out.top, res.facing);
+  }
+  out.plausible = out.mesa > 50 && out.mesa < 110 && out.asiento > 25 && out.asiento < 75;
+  return out;
+}
+
+export async function findScreen(img) {
+  const objs = await detectObjects(img);
+  const scr = objs.filter(o => o.name === 'tv' || o.name === 'laptop').sort((a, b) => b.score - a.score)[0];
+  return scr ? scr.box : null;
 }
 
 // Ángulo de la línea ojo → borde superior de la pantalla (punto marcado por el usuario).
