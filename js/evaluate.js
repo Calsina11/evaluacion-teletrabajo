@@ -1,3 +1,4 @@
+import { rosa } from './rosa.js';
 // Criterios de decisión. Cada hallazgo: verde (ok), ámbar (lo corrige la empresa con medios
 // o con un cambio sencillo) o rojo (no se corrige con material: visita, otro espacio o presencial).
 // Valores de referencia: RD 488/1997 y guía técnica PVD (INSST), RD 486/1997 anexos III y IV.
@@ -154,6 +155,22 @@ export function evaluate(a, m = {}) {
   if (no(a.o_pausas)) add('Organización', 'ambar', 'No hace pausas durante la jornada.', 'Informar sobre pausas.', 'Hacer pausas breves (p. ej. 5–10 min cada hora).', 'RD 488/1997, art. 3.4');
   if (+a.o_aislamiento >= 4) add('Organización', 'info', 'Sensación de aislamiento elevada.', 'Reforzar la comunicación con el equipo.');
 
+  // Método ROSA (cámara + respuestas por voz)
+  if (m.voz) {
+    const R = rosa(a, m.voz, m);
+    const t = `Método ROSA: puntuación ${R.final}.`;
+    if (R.final >= 5) add('Ergonomía (ROSA)', 'rojo', t + ' Nivel de actuación: hay que modificar el puesto.', 'Revisar silla y periféricos según el detalle ROSA.', '', 'NTP 1173 (INSST)');
+    else if (R.final >= 3) add('Ergonomía (ROSA)', 'ambar', t + ' Riesgo bajo-moderado, mejorable.', '', '', 'NTP 1173 (INSST)');
+    else add('Ergonomía (ROSA)', 'ok', t + ' Riesgo bajo.', '', '', 'NTP 1173 (INSST)');
+    const v = m.voz;
+    if (v.pies === 'no') add('Ergonomía (ROSA)', 'ambar', 'No apoya los pies en el suelo.', 'Facilitar reposapiés.', 'Usar un reposapiés o bajar el asiento.', 'RD 488/1997, anexo 1.e');
+    if (v.telefono === 'hombro') add('Ergonomía (ROSA)', 'ambar', 'Sujeta el teléfono con el hombro.', 'Facilitar auriculares.', 'Usar auriculares o manos libres.', 'NTP 1173');
+    if (v.documentos === 'sin_atril') add('Ergonomía (ROSA)', 'info', 'Trabaja con documentos sobre la mesa, sin atril.', 'Facilitar atril o portadocumentos.', '', 'RD 488/1997, anexo 1.d');
+    if (v.munecas === 'dobladas') add('Ergonomía (ROSA)', 'ambar', 'Dobla las muñecas al teclear.', '', 'Apoyar los antebrazos y llevar las muñecas rectas; bajar el teclado si hace falta.', 'NTP 1173');
+    if (v.raton === 'lejos') add('Ergonomía (ROSA)', 'info', 'Tiene que estirar el brazo para usar el ratón.', '', 'Acercar el ratón junto al teclado.', 'NTP 1173');
+    if (v.girar === 'si') add('Ergonomía (ROSA)', 'ambar', 'Gira la cabeza para mirar la pantalla.', '', 'Colocar la pantalla justo delante.', 'RD 488/1997, anexo 1.b');
+    if (v.respaldo && v.respaldo !== 'ok') add('Ergonomía (ROSA)', 'ambar', 'No trabaja bien apoyado en el respaldo.', '', 'Sentarse al fondo, apoyado en el respaldo; regular el apoyo lumbar.', 'RD 488/1997, anexo 1.e');
+  }
   // Medidas automáticas que no se han podido obtener: las valora el técnico
   const falta = [['m_altura', 'altura de la mesa'], ['pa_dist', 'distancia a la pantalla'], ['m_espacio_teclado', 'espacio delante del teclado'], ['s_ruedas', 'tipo de silla'], ['i_lux_m', 'luz sobre la mesa'], ['r_laeq', 'ruido de fondo']]
     .filter(([k]) => a[k] === undefined || a[k] === null || a[k] === '').map(([, t]) => t);

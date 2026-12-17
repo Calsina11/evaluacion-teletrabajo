@@ -7,6 +7,8 @@ import * as Light from './light.js';
 import { preloadClip, classify } from './clip.js';
 import { figure } from './illus.js';
 import { robustMean, averageProbs, median } from './robust.js';
+import { Dialogo, BLOQUES, dolorACampos } from './dialogo.js';
+import { setVoice } from './voz.js';
 
 const FIG = { arriba: 'toma-arriba', silla_vista: 'toma-vista', altura: 'toma-altura', silla: 'toma-silla' };
 
@@ -47,6 +49,7 @@ export function recorrido(el, ctx) {
     <div class="live" hidden>
       <div class="toma-head"><span class="paso"></span><b class="titulo"></b></div>
       <div class="prep"></div>
+      <div class="dialogo" hidden></div>
       <div class="cam"><video playsinline muted></video><canvas class="overlay"></canvas><div class="cross" hidden>+</div></div>
       <ul class="checks"></ul><p class="say"></p>
       <div class="row-btns"><button type="button" class="sec small" id="rskip">Saltar esta toma</button><button type="button" class="sec small" id="rvoice">🔊 Voz: sí</button><button type="button" class="sec small" id="rstop">Parar</button></div>
@@ -59,7 +62,7 @@ export function recorrido(el, ctx) {
   const video = $('video'), ov = $('canvas.overlay'), out = $('canvas.out');
   const work = document.createElement('canvas');
   let stream, running = false, raf, idx = 0, voice = true, lastSaid = '', lastSayT = 0, tilt = null, live = null, noise = null, speaking = false;
-  let luxVals = [], repetidas = new Set();
+  let luxVals = [], repetidas = new Set(), dlg = null;
 
   const say = msg => {
     $('.say').textContent = msg;
@@ -80,6 +83,7 @@ export function recorrido(el, ctx) {
     stream && stream.getTracks().forEach(t => t.stop());
     window.removeEventListener('deviceorientation', onTilt);
     if (noise && noise.running) finishNoise();
+    if (dlg) { dlg.cancelado = true; dlg.cerrar(); dlg = null; }
     $('.live').hidden = true; $('.rec-intro').hidden = false;
     if ('speechSynthesis' in window) speechSynthesis.cancel();
   };
@@ -96,9 +100,9 @@ export function recorrido(el, ctx) {
     }
   };
 
-  $('#rvoice').onclick = e => { voice = !voice; e.target.textContent = voice ? '🔊 Voz: sí' : '🔇 Voz: no'; if (!voice) speechSynthesis.cancel(); };
+  $('#rvoice').onclick = e => { voice = !voice; setVoice(voice); e.target.textContent = voice ? '🔊 Voz: sí' : '🔇 Voz: no'; if (!voice) speechSynthesis.cancel(); };
   $('#rstop').onclick = () => { stopAll(); summary(); };
-  $('#rskip').onclick = () => next();
+  $('#rskip').onclick = () => { if (!running) return; running = false; cancelAnimationFrame(raf); next(); };
 
   $('#rstart').onclick = async () => {
     try {
@@ -114,13 +118,46 @@ export function recorrido(el, ctx) {
       // ruido en segundo plano durante todo el recorrido
       try { noise = new Noise.NoiseMeter({}); await noise.start(); } catch (e) { noise = null; console.warn('Sin micrófono', e); }
       if ('wakeLock' in navigator) try { const wl = await navigator.wakeLock.request('screen'); cleanup.push(() => wl.release()); } catch { }
-      idx = 0; repetidas = new Set(); luxVals = []; startToma();
+      dlg = new Dialogo($('.dialogo'), {
+        onStart: () => { running = false; cancelAnimationFrame(raf); $('.live').classList.add('hablando'); if (noise) noise.paused = true; },
+        onEnd: () => { $('.live').classList.remove('hablando'); if (noise) noise.paused = false; }
+      });
+      await dlg.abrir();
+      idx = 0; repetidas = new Set(); luxVals = [];
+      await preguntas('jornada');
+      startToma();
     } catch (err) { status(el, 'No se ha podido usar la cámara: ' + esc(err.message), 'warn'); stopAll(); }
   };
 
-  const next = () => {
+  // Preguntas habladas: se guardan en state.m.voz (ROSA) y state.m.dolor (salud, confidencial)
+  async function preguntas(cual) {
+    if (!dlg) return;
+    state.m.voz = state.m.voz || {};
+    if (cual === 'dolor') {
+      if (state.m.dolor) return;
+      state.m.dolor = {};
+      await dlg.dolor(state.m.dolor);
+      dolorACampos(state.m.dolor, state.a);
+    } else {
+      const falta = BLOQUES[cual].filter(q => state.m.voz[q.id] === undefined);
+      if (!falta.length) return;
+      $('.paso').textContent = ''; $('.titulo').textContent = cual === 'sentado' ? 'Unas preguntas, sentado como trabajas' : 'Unas preguntas antes de empezar';
+      await dlg.bloque(falta, state.m.voz);
+      state.a._voz = true;
+      if (state.m.voz.horas !== undefined) state.a.p_horas = state.m.voz.horas;
+      if (state.m.voz.pies) state.a.s_pies = state.m.voz.pies;
+    }
+    save();
+  }
+
+  const next = async () => {
     idx++;
-    if (idx >= TOMAS.length) { stopAll(); summary(); say('Recorrido terminado. Gracias.'); return; }
+    if (TOMAS[idx - 1] && TOMAS[idx - 1].id === 'silla_vista') await preguntas('sentado');
+    if (!dlg) return; // se ha parado
+    if (idx >= TOMAS.length) {
+      await preguntas('dolor');
+      stopAll(); summary(); say('Recorrido terminado. Gracias.'); return;
+    }
     startToma();
   };
 

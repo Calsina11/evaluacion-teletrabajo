@@ -99,3 +99,11 @@ button.link.light{color:#fff;font-size:12px}
 .tomas-ej figure.ej figcaption{text-align:left;font-size:12.5px}
 @media (max-width:360px){.tomas-ej{grid-template-columns:1fr}}
 .prep{display:flex;gap:10px;align-items:center}.prep-fig{flex:0 0 38%}.prep-fig figure.ej{margin:0}.prep-fig svg{max-height:90px!important}
+.dialogo{background:#eef4ff;border:2px solid #93b4f5;border-radius:12px;padding:14px;margin:10px 0}
+.dlg-q{font-size:18px;font-weight:600;line-height:1.35}
+.dlg-est{margin:8px 0;color:var(--mut)}.dlg-est .mic{font-size:26px;transition:opacity .1s}
+.dlg-oido{font-style:italic;color:var(--mut);margin:6px 0}
+.dlg-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.dlg-btns button.on{background:#2563eb;color:#fff}
+.live.hablando .cam,.live.hablando .checks,.live.hablando .say,.live.hablando .prep,.live.hablando #rskip{display:none}
+.rosa{padding:8px 10px;border-radius:8px;margin:6px 0}.rosa.actuacion{background:#fee2e2}.rosa.mejorable{background:#fef3c7}.rosa.bajo{background:#dcfce7}
+.rosa-t th{text-align:left;padding-right:8px;vertical-align:top}

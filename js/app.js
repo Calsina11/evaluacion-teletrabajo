@@ -5,6 +5,8 @@ import * as Noise from './noise.js';
 import * as Light from './light.js';
 import * as V from './vision.js';
 import { recorrido } from './recorrido.js';
+import { rosa } from './rosa.js';
+import { ZONAS, FRECS, intTexto } from './interpreta.js';
 
 // ---------------- Evaluaciones con código ----------------
 // Cada evaluación se guarda en este dispositivo con su propio código. Se puede salir y volver
@@ -862,11 +864,21 @@ function renderReport() {
   const worker = [...new Set(items.filter(i => i.trabajador && i.nivel !== 'ok').map(i => i.trabajador))];
   const a = state.a;
   const salud = [
-    Array.isArray(a.h_zonas) && a.h_zonas.length ? `Molestias musculoesqueléticas: ${a.h_zonas.join(', ')}` : '',
+    Array.isArray(a.h_zonas) && a.h_zonas.length && !a.h_voz ? `Molestias musculoesqueléticas: ${a.h_zonas.join(', ')}` : '',
     a.h_impide === 'si' ? 'Las molestias le han impedido trabajar' : '',
     Array.isArray(a.h_visual) && a.h_visual.length ? `Síntomas visuales: ${a.h_visual.join(', ')}` : ''
   ].filter(Boolean);
   const meas = state.m;
+  const R = rosa(a, meas.voz || {}, meas);
+  const dol = meas.dolor && meas.dolor.zonas ? Object.entries(meas.dolor.zonas).map(([z, d]) => `${ZONAS[z]}: ${intTexto(d.intensidad)} (${d.intensidad}/10), ${FRECS[d.frecuencia] || '—'}`) : [];
+  const rosaHtml = meas.voz ? `<h4>Método ROSA</h4>
+      <div class="rosa ${R.nivel}"><b>Puntuación ROSA: ${R.final}</b> — ${R.nivel === 'actuacion' ? 'nivel de actuación (≥ 5): hay que modificar el puesto' : R.nivel === 'mejorable' ? 'riesgo bajo-moderado, mejorable' : 'riesgo bajo'}</div>
+      <table class="rosa-t small"><tr><th>Silla</th><td>altura ${R.det.a1} · profundidad ${R.det.a2} · reposabrazos ${R.det.a3} · respaldo ${R.det.a4} → tabla A ${R.det.tablaA}, con duración ${R.det.silla}</td></tr>
+      <tr><th>Pantalla y teléfono</th><td>teléfono ${R.det.b1} · pantalla ${R.det.b2} → tabla B ${R.det.tablaB}</td></tr>
+      <tr><th>Ratón y teclado</th><td>ratón ${R.det.c1} · teclado ${R.det.c2} → tabla C ${R.det.tablaC}</td></tr>
+      <tr><th>Periféricos</th><td>tabla D ${R.det.perifericos} (duración ${R.det.duracion > 0 ? '+1' : R.det.duracion})</td></tr></table>
+      ${R.falta.length ? `<p class="small">Sin dato (se ha puntuado como correcto, a confirmar por el técnico): ${esc(R.falta.join(', '))}.</p>` : ''}` : '';
+  if (dol.length) salud.unshift(...dol.map(x => 'Molestias — ' + x));
   return `
     <h2>Resultado</h2>
     <div class="verdict ${v.code}"><div class="v-label">${v.label}</div><p>${v.text}</p><p class="small">Propuesta automática. La valida el técnico de prevención antes de comunicarla (el INSST no admite la autoevaluación).</p></div>
@@ -882,6 +894,7 @@ function renderReport() {
       <h3>2. Detalle para el técnico y el trabajador</h3>
       ${Object.entries(byBlock).map(([b, arr]) => `<h4>${esc(b)}</h4><ul class="items">${arr.map(i =>
         `<li class="${i.nivel}">${icon[i.nivel]} ${esc(i.texto)}${i.ref ? ` <span class="ref">${esc(i.ref)}</span>` : ''}</li>`).join('')}</ul>`).join('') || '<p>No hay datos suficientes.</p>'}
+      ${rosaHtml}
       ${worker.length ? `<h4>Recomendaciones para ti</h4><ul>${worker.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       <h4>Mediciones</h4>
       <ul class="small">

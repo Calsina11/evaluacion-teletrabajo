@@ -10,8 +10,8 @@ export const STEPS = [
       <p>Vamos a revisar tu puesto de teletrabajo <b>sin que nadie tenga que ir a tu casa</b>. Son unos <b>10 minutos</b> en tres partes:</p>
       <ol class="plan">
         <li><b>Prepárate</b> (1 min). Coge el móvil y <b>un folio A4 blanco</b>. Ponte en el sitio donde trabajas, a tu hora habitual, con las luces y persianas como las tienes siempre. Deja el ordenador encendido.</li>
-        <li><b>Recorrido con la cámara</b> (1–2 min). Una voz te irá guiando en 4 tomas. No hace falta pulsar nada: cada toma se hace sola cuando la imagen es buena. Si una no sale, puedes saltarla.</li>
-        <li><b>Unas preguntas cortas</b> (5 min) sobre cómo te encuentras en tu puesto y en tu jornada.</li>
+        <li><b>Recorrido con la cámara y preguntas por voz</b> (4–5 min). Una voz te irá guiando en 4 tomas y, entre toma y toma, te hará algunas preguntas: contesta hablando, con tus palabras (o tocando la respuesta). Cada toma se hace sola cuando la imagen es buena.</li>
+        <li><b>Unas preguntas cortas</b> (3 min) que se contestan tocando.</li>
       </ol>
       <h3>Las 4 tomas</h3>
       <div class="tomas-ej">
@@ -20,8 +20,8 @@ export const STEPS = [
         ${figure('toma-altura', '3. La altura de la mesa. Pon el folio de pie contra una pata de la mesa, tocando el suelo, y enfoca de lado para que se vea el tablero.')}
         ${figure('toma-silla', '4. La silla. Apártala un poco y enfócala entera de lado, con las ruedas o patas.')}
       </div>
-      <div class="box"><b>Para que salga bien:</b> buena luz, el folio sin sombras ni nada encima, el móvil quieto un segundo en cada toma y silencio mientras grabas (también medimos el ruido).</div>
-      <div class="box priv"><b>Tu privacidad.</b> Las imágenes y el sonido se analizan en tu propio móvil y no se guardan ni se envían. A la empresa solo le llega el resultado (apto, apto con mejoras o no apto) y el material que necesitas. Las preguntas de salud solo las ve el servicio de vigilancia de la salud.</div>
+      <div class="box"><b>Para que salga bien:</b> buena luz, el folio sin sombras ni nada encima, el móvil quieto un segundo en cada toma, y que no haya nadie más hablando cerca (también medimos el ruido). Contesta corto y claro: «un siete», «casi todos los días», «el cuello y las muñecas».</div>
+      <div class="box priv"><b>Tu privacidad.</b> Las imágenes, el sonido y tu voz se analizan en tu propio móvil y no se guardan ni se envían: de lo que dices solo se guarda la respuesta (por ejemplo, «cuello, 6 de 10»). A la empresa solo le llega el resultado (apto, apto con mejoras o no apto) y el material que necesitas. Las preguntas de salud solo las ve el servicio de vigilancia de la salud.</div>
       <p class="demo">Prototipo de demostración para un Trabajo de Fin de Grado. No guarda nada en ningún servidor.</p>`,
     questions: [
       { id: 'consent', type: 'check', label: 'Lo he entendido y quiero empezar', required: true }
@@ -35,7 +35,7 @@ export const STEPS = [
   {
     id: 'tu_puesto', title: 'Tu puesto y tu jornada', why: 'Unas preguntas cortas para completar lo que no se ve en la cámara.',
     questions: [
-      { id: 'p_horas', type: 'number', label: '¿Cuántas horas al día pasas delante de la pantalla?', unit: 'h', min: 0, max: 14, ref: 'RD 488/1997' },
+      { id: 'p_horas', type: 'number', label: '¿Cuántas horas al día pasas delante de la pantalla?', unit: 'h', min: 0, max: 14, ref: 'RD 488/1997', showIf: a => !a._voz },
       { id: 'p_pct', type: 'radio', label: '¿Qué parte de tu jornada teletrabajas?', options: [['menos30', 'Menos del 30 %'], ['mas30', 'Entre el 30 % y el 100 %']], ref: 'Ley 10/2021, art. 1' },
       { id: 'p_equipo', type: 'radio', label: '¿Con qué equipo trabajas?', options: [['portatil', 'Solo portátil'], ['portatil_monitor', 'Portátil con monitor externo'], ['sobremesa', 'Ordenador de sobremesa']] },
       { id: 'e_tipo', type: 'radio', label: '¿En qué estancia trabajas?', options: [['despacho', 'Despacho o habitación solo para trabajar'], ['dormitorio', 'Dormitorio'], ['salon', 'Salón o comedor'], ['cocina', 'Cocina'], ['otro', 'Otra']] },
@@ -57,7 +57,7 @@ export const STEPS = [
       { id: 'i_flexo', type: YN, label: '¿Tienes una lámpara de mesa para leer documentos?' },
       { id: 'pa_estable', type: YN, label: '¿La imagen de la pantalla se ve estable, sin parpadeos?', ref: 'RD 488/1997, anexo 1.b' },
       { id: 'm_piernas', type: YN, label: '¿Puedes mover las piernas debajo de la mesa sin chocar?', ref: 'RD 488/1997, anexo 1.d' },
-      { id: 's_pies', type: YN, label: 'Sentado como trabajas, ¿tienes los pies apoyados en el suelo?', ref: 'RD 488/1997, anexo 1.e' },
+      { id: 's_pies', type: YN, label: 'Sentado como trabajas, ¿tienes los pies apoyados en el suelo?', ref: 'RD 488/1997, anexo 1.e', showIf: a => !a._voz },
       { id: 'e_espacio_silla', type: YN, label: '¿Puedes echar la silla atrás y levantarte sin chocar con nada?', ref: 'RD 486/1997, anexo I' },
       { id: 'r_molesta', type: 'scale', label: '¿Cuánto te molesta el ruido para concentrarte?', min: 1, max: 5, labels: ['Nada', 'Muchísimo'] },
       { id: 'r_llamadas', type: YN, label: '¿El ruido te impide hacer llamadas o videollamadas con normalidad?', invert: true },
@@ -70,8 +70,8 @@ export const STEPS = [
   {
     id: 'salud', title: 'Salud (confidencial)', why: 'Estas respuestas solo las ve el servicio de vigilancia de la salud, nunca la empresa (art. 22.4 de la Ley 31/1995). Son voluntarias.',
     questions: [
-      { id: 'h_zonas', type: 'multi', optional: true, label: 'En los últimos 12 meses, ¿has tenido molestias en alguna de estas zonas?', ref: 'Basado en el Cuestionario Nórdico (Kuorinka)', options: [['cuello', 'Cuello'], ['hombros', 'Hombros'], ['dorsal', 'Espalda alta'], ['lumbar', 'Zona lumbar'], ['munecas', 'Codos, muñecas o manos'], ['piernas', 'Piernas'], ['ninguna', 'Ninguna']] },
-      { id: 'h_impide', type: YN, optional: true, invert: true, label: '¿Esas molestias te han impedido trabajar alguna vez?', showIf: a => Array.isArray(a.h_zonas) && a.h_zonas.length && !a.h_zonas.includes('ninguna') },
+      { id: 'h_zonas', type: 'multi', optional: true, label: 'En los últimos 12 meses, ¿has tenido molestias en alguna de estas zonas?', showIf: a => !a.h_voz, ref: 'Basado en el Cuestionario Nórdico (Kuorinka)', options: [['cuello', 'Cuello'], ['hombros', 'Hombros'], ['dorsal', 'Espalda alta'], ['lumbar', 'Zona lumbar'], ['munecas', 'Codos, muñecas o manos'], ['piernas', 'Piernas'], ['ninguna', 'Ninguna']] },
+      { id: 'h_impide', type: YN, optional: true, invert: true, label: '¿Esas molestias te han impedido trabajar alguna vez?', showIf: a => !a.h_voz && Array.isArray(a.h_zonas) && a.h_zonas.length && !a.h_zonas.includes('ninguna') },
       { id: 'h_visual', type: 'multi', optional: true, label: 'Al acabar la jornada, ¿notas alguno de estos síntomas?', ref: 'Basado en el CVS-Q (Seguí et al., 2015)', options: [['secos', 'Ojos secos o picor'], ['borrosa', 'Visión borrosa'], ['cabeza', 'Dolor de cabeza'], ['pesadez', 'Pesadez de ojos'], ['ninguno', 'Ninguno']] }
     ]
   },
