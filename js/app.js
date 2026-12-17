@@ -1,0 +1,580 @@
+import { STEPS } from './steps.js';
+import { evaluate, verdict, companyList } from './evaluate.js';
+import { figure, loadPhotos } from './illus.js';
+import * as Noise from './noise.js';
+import * as Light from './light.js';
+import * as V from './vision.js';
+
+const KEY = 'tt-eval-v1';
+const state = load();
+let cleanup = [];
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || { step: 0, a: {}, m: {} }; }
+  catch { return { step: 0, a: {}, m: {} }; }
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------------- Render ----------------
+function render() {
+  cleanup.forEach(f => { try { f(); } catch { } });
+  cleanup = [];
+  const step = STEPS[state.step];
+  const main = $('#main');
+  $('#progress-bar').style.width = `${(state.step / (STEPS.length - 1)) * 100}%`;
+  $('#progress-label').textContent = `Paso ${state.step + 1} de ${STEPS.length}`;
+
+  if (step.id === 'informe') { main.innerHTML = renderReport(); bindReport(); window.scrollTo(0, 0); return; }
+
+  main.innerHTML = `
+    <h2>${esc(step.title)}</h2>
+    ${step.why ? `<p class="why"><b>Para qué sirve:</b> ${esc(step.why)}</p>` : ''}
+    ${step.html || ''}
+    <div class="widgets">${(step.widgets || []).map(w => `<section class="widget" id="w-${w}"></section>`).join('')}</div>
+    <form id="qs">${step.questions.map(renderQ).join('')}</form>
+    <nav class="nav">
+      ${state.step > 0 ? '<button type="button" class="sec" id="prev">← Anterior</button>' : '<span></span>'}
+      <button type="button" id="next">${state.step === STEPS.length - 2 ? 'Ver resultado' : 'Siguiente →'}</button>
+    </nav>
+    ${state.step === 0 ? '<p class="demo-link"><button type="button" class="link" id="demo">Cargar un ejemplo ya relleno (para la demostración)</button></p>' : ''}`;
+
+  bindQuestions(step);
+  (step.widgets || []).forEach(w => WIDGETS[w]($(`#w-${w}`)));
+  $('#next').onclick = () => next(step);
+  const prev = $('#prev'); if (prev) prev.onclick = () => go(state.step - 1);
+  const demo = $('#demo'); if (demo) demo.onclick = loadDemo;
+  window.scrollTo(0, 0);
+}
+
+function visible(q) { return !q.showIf || q.showIf(state.a); }
+
+function renderQ(q) {
+  if (!visible(q)) return '';
+  const v = state.a[q.id];
+  const ref = q.ref ? `<span class="ref">${esc(q.ref)}</span>` : '';
+  const hint = q.hint ? `<span class="hint">${esc(q.hint)}</span>` : '';
+  let input = '';
+  switch (q.type) {
+    case 'check':
+      return `<label class="q check"><input type="checkbox" name="${q.id}" ${v ? 'checked' : ''}> ${esc(q.label)}</label>`;
+    case 'yesno':
+      input = `<div class="opts row">${[['si', 'Sí'], ['no', 'No'], ['np', 'No procede']].map(([k, l]) =>
+        `<label class="opt ${v === k ? 'on' : ''}"><input type="radio" name="${q.id}" value="${k}" ${v === k ? 'checked' : ''}>${l}</label>`).join('')}</div>`;
+      break;
+    case 'radio':
+      input = `<div class="opts">${q.options.map(([k, l]) =>
+        `<label class="opt ${v === k ? 'on' : ''}"><input type="radio" name="${q.id}" value="${k}" ${v === k ? 'checked' : ''}>${esc(l)}</label>`).join('')}</div>`;
+      break;
+    case 'imgchoice':
+      input = `<div class="opts imgs">${q.options.map(([k, l, img]) =>
+        `<label class="opt img ${v === k ? 'on' : ''}"><input type="radio" name="${q.id}" value="${k}" ${v === k ? 'checked' : ''}>${figure(img, '')}<span>${esc(l)}</span></label>`).join('')}</div>`;
+      break;
+    case 'multi': {
+      const arr = Array.isArray(v) ? v : [];
+      input = `<div class="opts">${q.options.map(([k, l]) =>
+        `<label class="opt ${arr.includes(k) ? 'on' : ''}"><input type="checkbox" name="${q.id}" value="${k}" ${arr.includes(k) ? 'checked' : ''}>${esc(l)}</label>`).join('')}</div>`;
+      break;
+    }
+    case 'scale':
+      input = `<div class="opts row scale">${Array.from({ length: q.max - q.min + 1 }, (_, i) => q.min + i).map(n =>
+        `<label class="opt ${+v === n ? 'on' : ''}"><input type="radio" name="${q.id}" value="${n}" ${+v === n ? 'checked' : ''}>${n}</label>`).join('')}</div>
+        <div class="scale-labels"><span>${esc(q.labels[0])}</span><span>${esc(q.labels[1])}</span></div>`;
+      break;
+    case 'number':
+      input = `<div class="num"><input type="number" inputmode="decimal" name="${q.id}" value="${v ?? ''}" min="${q.min}" max="${q.max}" step="any"><span>${esc(q.unit)}</span></div>`;
+      break;
+  }
+  return `<div class="q" data-q="${q.id}"><div class="label">${esc(q.label)}${q.optional ? ' <i>(opcional)</i>' : ''}</div>${ref}${hint}${input}</div>`;
+}
+
+function bindQuestions(step) {
+  const form = $('#qs');
+  form.addEventListener('change', e => {
+    const t = e.target, q = step.questions.find(x => x.id === t.name);
+    if (!q) return;
+    if (q.type === 'check') state.a[q.id] = t.checked;
+    else if (q.type === 'multi') state.a[q.id] = [...form.querySelectorAll(`input[name="${q.id}"]:checked`)].map(i => i.value);
+    else if (q.type === 'number') state.a[q.id] = t.value === '' ? undefined : +t.value;
+    else if (q.type === 'scale') state.a[q.id] = +t.value;
+    else state.a[q.id] = t.value;
+    save();
+    // re-render solo si alguna pregunta depende de otra
+    if (step.questions.some(x => x.showIf)) {
+      const y = window.scrollY; $('#qs').innerHTML = step.questions.map(renderQ).join(''); window.scrollTo(0, y);
+    } else {
+      form.querySelectorAll(`input[name="${q.id}"]`).forEach(i => i.closest('.opt')?.classList.toggle('on', i.checked));
+    }
+  });
+}
+
+function setAnswer(id, val) {
+  state.a[id] = val; save();
+  const inp = document.querySelector(`input[name="${id}"]`);
+  if (inp) { inp.value = val; inp.classList.add('flash'); setTimeout(() => inp.classList.remove('flash'), 900); }
+}
+
+function next(step) {
+  if (step.id === 'inicio' && !state.a.consent) { alertBox('Marca la casilla para continuar.'); return; }
+  const pending = step.questions.filter(q => visible(q) && !q.optional && q.type !== 'check' &&
+    (state.a[q.id] === undefined || state.a[q.id] === '' || (Array.isArray(state.a[q.id]) && !state.a[q.id].length)));
+  if (pending.length && !state._skipWarn) {
+    pending.forEach(q => document.querySelector(`[data-q="${q.id}"]`)?.classList.add('missing'));
+    if (!confirmBox(`Quedan ${pending.length} preguntas sin responder (marcadas en rojo). Las que falten no se tendrán en cuenta en el resultado.`)) return;
+  }
+  go(state.step + 1);
+}
+
+function go(i) { state.step = Math.max(0, Math.min(STEPS.length - 1, i)); save(); render(); }
+
+let confirmed = new Set();
+function confirmBox(msg) {
+  // primer clic avisa; segundo clic en "Siguiente" continúa
+  const k = state.step;
+  if (confirmed.has(k)) return true;
+  confirmed.add(k);
+  alertBox(msg + ' Pulsa otra vez «Siguiente» para continuar.');
+  return false;
+}
+function alertBox(msg) {
+  let el = $('#toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 5000);
+}
+
+// ---------------- Widgets ----------------
+function photoInput(label, capture = 'environment') {
+  return `<label class="btn file">${label}<input type="file" accept="image/*" capture="${capture}" hidden></label>`;
+}
+function loadImage(file) {
+  return new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = rej; img.src = URL.createObjectURL(file); });
+}
+function status(el, msg, cls = '') { const s = $('.status', el); s.className = 'status ' + cls; s.innerHTML = msg; }
+
+const WIDGETS = {
+  glareDesk(el) {
+    el.innerHTML = `<h3>Foto de la mesa: ¿hace brillos?</h3>
+      <div class="pair-wrap">${figure('mesa-mate-bien', 'Mesa mate: la luz no se refleja')}${figure('mesa-mate-mal', 'Mesa brillante: se ve el reflejo de la lámpara o la ventana')}</div>
+      <p>Siéntate en tu sitio con las luces como siempre y haz una foto de la mesa <b>desde tu posición, mirando hacia la pantalla</b>. Buscamos zonas donde la luz se refleja.</p>
+      ${photoInput('📷 Hacer foto de la mesa')}
+      <div class="status"></div><canvas class="out" hidden></canvas>`;
+    $('input', el).onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      const img = await loadImage(f);
+      const cv = $('canvas', el); cv.hidden = false;
+      const r = V.analyzeGlare(img, cv, 'mesa');
+      state.m.glareDesk = { fraction: r.fraction, glare: r.glare }; save();
+      status(el, r.glare
+        ? `⚠️ Se detectan brillos en el ${(r.fraction * 100).toFixed(1)} % de la superficie (marcados en rojo). Probablemente la mesa no es mate.`
+        : `✅ No se detectan brillos importantes (${(r.fraction * 100).toFixed(1)} %).`, r.glare ? 'warn' : 'ok');
+      URL.revokeObjectURL(img.src);
+    };
+  },
+
+  deskA4(el) {
+    el.innerHTML = `<h3>Opcional: medir la mesa con un folio A4</h3>
+      <div class="pair-wrap">${figure('a4-bien', 'Folio apaisado, entero y plano sobre la mesa')}${figure('a4-mal', 'Folio cortado o doblado')}</div>
+      <p>Pon un folio A4 <b>apaisado</b> sobre la mesa y haz una foto de toda la mesa desde delante, de pie. Después toca en la foto: las 4 esquinas del folio (arriba-izquierda, arriba-derecha, abajo-derecha, abajo-izquierda), luego los dos extremos del <b>ancho</b> de la mesa y los dos del <b>fondo</b>.</p>
+      ${photoInput('📷 Foto de la mesa con el A4')}
+      <div class="status"></div><div class="tapzone"><canvas class="out" hidden></canvas></div>
+      <button type="button" class="sec small" id="a4reset" hidden>Volver a marcar</button>`;
+    let img, pts = [];
+    const cv = $('canvas', el);
+    const names = ['esquina 1 del folio (arriba-izq.)', 'esquina 2 (arriba-der.)', 'esquina 3 (abajo-der.)', 'esquina 4 (abajo-izq.)', 'extremo izquierdo del ancho de la mesa', 'extremo derecho del ancho', 'borde delantero de la mesa (fondo)', 'borde trasero de la mesa (fondo)'];
+    const draw = () => {
+      const g = cv.getContext('2d');
+      g.drawImage(img, 0, 0, cv.width, cv.height);
+      g.lineWidth = Math.max(2, cv.width / 300);
+      pts.forEach((p, i) => {
+        g.fillStyle = i < 4 ? '#22c55e' : i < 6 ? '#3b82f6' : '#f97316';
+        g.beginPath(); g.arc(p[0], p[1], cv.width / 120, 0, 7); g.fill();
+      });
+      if (pts.length >= 4) { g.strokeStyle = '#22c55e'; g.beginPath(); pts.slice(0, 4).forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.stroke(); }
+      if (pts.length >= 6) { g.strokeStyle = '#3b82f6'; g.beginPath(); g.moveTo(...pts[4]); g.lineTo(...pts[5]); g.stroke(); }
+      if (pts.length >= 8) { g.strokeStyle = '#f97316'; g.beginPath(); g.moveTo(...pts[6]); g.lineTo(...pts[7]); g.stroke(); }
+    };
+    const prompt = () => {
+      if (pts.length < 8) return status(el, `Toca: <b>${names[pts.length]}</b>`);
+      const H = V.homography(pts.slice(0, 4), V.A4);
+      const d = (a, b) => { const p = V.applyH(H, a), q = V.applyH(H, b); return Math.hypot(p[0] - q[0], p[1] - q[1]) / 10; };
+      const w = d(pts[4], pts[5]), f = d(pts[6], pts[7]);
+      state.m.deskA4 = { ancho: Math.round(w), fondo: Math.round(f) }; save();
+      status(el, `Medida estimada: <b>${Math.round(w)} × ${Math.round(f)} cm</b>. <button type="button" class="small" id="usea4">Usar estas medidas</button><br><small>Solo es fiable en el plano de la mesa. Si difiere mucho de la cinta, usa la cinta.</small>`, 'ok');
+      $('#usea4', el).onclick = () => { setAnswer('m_ancho', Math.round(w)); setAnswer('m_fondo', Math.round(f)); };
+    };
+    cv.addEventListener('click', e => {
+      if (!img || pts.length >= 8) return;
+      const r = cv.getBoundingClientRect();
+      pts.push([(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]);
+      draw(); prompt();
+    });
+    $('#a4reset', el).onclick = () => { pts = []; draw(); prompt(); };
+    $('input', el).onchange = async e => {
+      const file = e.target.files[0]; if (!file) return;
+      img = await loadImage(file);
+      const s = Math.min(1, 1600 / img.naturalWidth);
+      cv.width = img.naturalWidth * s; cv.height = img.naturalHeight * s; cv.hidden = false;
+      pts = []; draw(); prompt(); $('#a4reset', el).hidden = false;
+      // Detección de elementos del puesto
+      try {
+        const objs = await V.detectObjects(img);
+        const found = [...new Set(objs.map(o => o.es))];
+        state.m.objects = found; save();
+        const g = cv.getContext('2d');
+        objs.forEach(o => {
+          g.strokeStyle = '#eab308'; g.lineWidth = 3;
+          g.strokeRect(o.box.originX * s, o.box.originY * s, o.box.width * s, o.box.height * s);
+          g.fillStyle = '#eab308'; g.font = `${Math.round(cv.width / 40)}px sans-serif`;
+          g.fillText(o.es, o.box.originX * s + 4, o.box.originY * s + cv.width / 35);
+        });
+        const extra = document.createElement('p');
+        extra.className = 'found';
+        extra.innerHTML = found.length ? `Elementos reconocidos: <b>${found.join(', ')}</b>` : 'No se han reconocido elementos.';
+        el.appendChild(extra);
+      } catch (err) { console.warn(err); }
+    };
+  },
+
+  faceDistance(el) {
+    el.innerHTML = `<h3>Medir la distancia a la pantalla con la webcam</h3>
+      ${figure('webcam', '')}
+      <p><b>Abre esta página en el ordenador con el que trabajas</b> (no en el móvil), siéntate como siempre y mira la pantalla. La cámara mide el tamaño de tu iris (unos 11,7 mm en casi todas las personas) y calcula a qué distancia estás.</p>
+      <button type="button" id="fstart">▶️ Activar la webcam</button>
+      <div class="status"></div>
+      <div class="cam" hidden><video playsinline muted></video><div class="big" id="fdist">—</div></div>
+      <details><summary>Calibrar (más precisión)</summary><p>Con una cinta métrica, colócate con los ojos exactamente a 50 cm de la pantalla y pulsa:</p><button type="button" class="sec small" id="fcal">Estoy a 50 cm</button></details>
+      <button type="button" id="fsave" hidden>Guardar distancia</button>`;
+    let tracker, video = $('video', el), raf, last = [], canvas = document.createElement('canvas');
+    const focalKey = 'tt-cal-webcam';
+    const stop = () => { cancelAnimationFrame(raf); video.srcObject && video.srcObject.getTracks().forEach(t => t.stop()); };
+    cleanup.push(stop);
+    $('#fstart', el).onclick = async () => {
+      try {
+        status(el, 'Cargando el modelo de detección facial…');
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } } });
+        video.srcObject = stream; await video.play();
+        tracker = await V.createFaceTracker();
+        $('.cam', el).hidden = false; $('#fsave', el).hidden = false; status(el, 'Mira a la pantalla y quédate quieto unos segundos.');
+        const loop = () => {
+          if (video.readyState >= 2) {
+            const r = V.measureFaceFrame(tracker, video, canvas);
+            if (r) {
+              last.push(r); if (last.length > 30) last.shift();
+              const iris = median(last.map(x => x.iris));
+              const f = parseFloat(localStorage.getItem(focalKey)) || V.focalFromFov(r.W);
+              const d = V.distanceCm(iris, f);
+              $('#fdist', el).textContent = `${Math.round(d)} cm`;
+              el._d = d; el._iris = iris; el._r = r;
+            } else $('#fdist', el).textContent = 'Cara no detectada';
+          }
+          raf = requestAnimationFrame(loop);
+        };
+        loop();
+      } catch (err) { status(el, 'No se ha podido acceder a la cámara: ' + esc(err.message), 'warn'); }
+    };
+    $('#fcal', el).onclick = () => {
+      if (!el._iris) return alertBox('Activa primero la webcam.');
+      localStorage.setItem(focalKey, V.focalFromKnown(el._iris, 50));
+      alertBox('Webcam calibrada.');
+    };
+    $('#fsave', el).onclick = () => {
+      if (!el._d) return;
+      const faces = last.map(x => x.face), bgs = last.map(x => x.bg);
+      const face = median(faces), bg = median(bgs);
+      const backlight = bg > 170 && bg > face * 1.6;
+      state.m.face = { distCm: Math.round(el._d), calibrated: !!localStorage.getItem(focalKey), backlight }; save();
+      setAnswer('pa_dist', Math.round(el._d));
+      status(el, `Guardado: ${Math.round(el._d)} cm${localStorage.getItem(focalKey) ? '' : ' (sin calibrar: margen aproximado ±15 %)'}.` +
+        (backlight ? '<br>⚠️ Hay una luz fuerte detrás de ti (¿una ventana?). Se reflejará en la pantalla.' : ''), backlight ? 'warn' : 'ok');
+      stop();
+    };
+  },
+
+  glareScreen(el) {
+    el.innerHTML = `<h3>Foto de la pantalla apagada: ¿hay reflejos?</h3>
+      <div class="pair-wrap">${figure('reflejo-bien', 'Pantalla negra y uniforme')}${figure('reflejo-mal', 'Se ve reflejada la ventana o una lámpara')}</div>
+      <p>Apaga la pantalla (o pon una imagen negra) y hazle una foto <b>desde tu posición de trabajo, a la altura de tus ojos</b>, que la pantalla ocupe casi toda la foto.</p>
+      ${photoInput('📷 Foto de la pantalla apagada')}
+      <div class="status"></div><canvas class="out" hidden></canvas>`;
+    $('input', el).onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      const img = await loadImage(f); const cv = $('canvas', el); cv.hidden = false;
+      const r = V.analyzeGlare(img, cv, 'pantalla');
+      state.m.glareScreen = { fraction: r.fraction, glare: r.glare }; save();
+      status(el, r.glare ? `⚠️ Hay reflejos en el ${(r.fraction * 100).toFixed(1)} % de la pantalla (en rojo).` : '✅ No se aprecian reflejos.', r.glare ? 'warn' : 'ok');
+    };
+  },
+
+  posture(el) {
+    el.innerHTML = `${photoInput('📷 Hacer o subir la foto lateral')}
+      <div class="status"></div><div class="tapzone"><canvas class="out" hidden></canvas></div><div class="res"></div>`;
+    const cv = $('canvas', el);
+    let img, res, s, waitingTop = false;
+    const draw = () => {
+      const g = cv.getContext('2d');
+      g.drawImage(img, 0, 0, cv.width, cv.height);
+      if (!res || !res.ok) return;
+      const P = res.points, sc = p => [p.x * s, p.y * s];
+      g.strokeStyle = '#22c55e'; g.lineWidth = Math.max(3, cv.width / 200);
+      [['ear', 'sh'], ['sh', 'hip'], ['hip', 'knee'], ['knee', 'ank'], ['sh', 'el'], ['el', 'wr']].forEach(([a, b]) => {
+        g.beginPath(); g.moveTo(...sc(P[a])); g.lineTo(...sc(P[b])); g.stroke();
+      });
+      g.fillStyle = '#facc15';
+      Object.values(P).forEach(p => { g.beginPath(); g.arc(...sc(p), cv.width / 150, 0, 7); g.fill(); });
+      if (res.top) {
+        g.strokeStyle = '#3b82f6'; g.setLineDash([8, 6]);
+        g.beginPath(); g.moveTo(...sc(P.eye)); g.lineTo(res.top.x * s, res.top.y * s); g.stroke(); g.setLineDash([]);
+      }
+    };
+    const show = () => {
+      const r = res;
+      $('.res', el).innerHTML = `<table class="angles">
+        <tr><th>Medida</th><th>Valor</th><th>Referencia</th></tr>
+        <tr><td>Rodilla</td><td>${Math.round(r.rodilla)}°</td><td>≈ 90° (75–115°)</td></tr>
+        <tr><td>Codo</td><td>${Math.round(r.codo)}°</td><td>≈ 90° (75–125°)</td></tr>
+        <tr><td>Cadera (tronco–muslo)</td><td>${Math.round(r.cadera)}°</td><td>90–110°</td></tr>
+        <tr><td>Inclinación del cuello</td><td>${Math.round(r.cuello)}°</td><td>&lt; 25°</td></tr>
+        ${r.gazeTop !== undefined ? `<tr><td>Borde superior de la pantalla</td><td>${Math.round(r.gazeTop)}° bajo los ojos</td><td>0–30°</td></tr>` : ''}
+      </table>
+      ${r.missing.length ? `<p class="warn">Algunos puntos se ven poco (${r.missing.join(', ')}). Si puedes, repite la foto con el cuerpo entero visible.</p>` : ''}`;
+    };
+    cv.addEventListener('click', e => {
+      if (!waitingTop) return;
+      const b = cv.getBoundingClientRect();
+      const x = (e.clientX - b.left) * cv.width / b.width / s, y = (e.clientY - b.top) * cv.height / b.height / s;
+      res.top = { x, y };
+      res.gazeTop = V.gazeToScreenTop(res.points.eye, res.top, res.facing);
+      waitingTop = false;
+      state.m.posture = pick(res); save();
+      draw(); show();
+      status(el, '✅ Postura analizada. Puedes repetir la foto si quieres.', 'ok');
+    });
+    $('input', el).onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      img = await loadImage(f);
+      s = Math.min(1, 1600 / img.naturalWidth);
+      cv.width = img.naturalWidth * s; cv.height = img.naturalHeight * s; cv.hidden = false;
+      draw();
+      status(el, 'Analizando la postura en tu dispositivo…');
+      try {
+        res = await V.analyzePosture(img);
+        if (!res.ok) { status(el, res.error, 'warn'); return; }
+        draw(); show();
+        state.m.posture = pick(res); save();
+        waitingTop = true;
+        status(el, 'Ahora <b>toca en la foto el borde superior de la pantalla</b>.', 'info');
+      } catch (err) { status(el, 'No se ha podido analizar: ' + esc(err.message), 'warn'); }
+    };
+    const pick = r => ({ ok: true, rodilla: r.rodilla, codo: r.codo, cadera: r.cadera, cuello: r.cuello, tronco: r.tronco, gazeTop: r.gazeTop, missing: r.missing });
+  },
+
+  light(el) {
+    el.innerHTML = `<h3>Medir la luz</h3>
+      <ol class="steps-list"><li>Pon un folio blanco donde apoyas las manos.</li><li>Activa la cámara y sostén el móvil a unos 20 cm por encima, sin hacer sombra. El folio debe llenar el recuadro.</li><li>Pulsa «Guardar» cuando el valor sea estable.</li></ol>
+      <button type="button" id="lstart">▶️ Activar la cámara</button>
+      <div class="status"></div>
+      <div class="cam" hidden><video playsinline muted></video><div class="frame"></div><div class="big" id="lux">—</div></div>
+      <div class="row-btns" hidden><button type="button" id="lsave-m">Guardar (mañana)</button><button type="button" id="lsave-t" class="sec">Guardar (tarde)</button></div>
+      <details><summary>Calibrar con un luxómetro</summary><p>Si tienes un luxómetro, mide en el mismo punto y escribe su valor:</p><div class="num"><input type="number" id="lref" inputmode="decimal"><span>lux</span></div><button type="button" class="sec small" id="lcal">Calibrar</button></details>
+      <p class="hint">El navegador no da acceso al sensor de luz del móvil, así que la luz se estima con la cámara. Si tu navegador no informa de la exposición (por ejemplo, Safari en iPhone), mide con un luxómetro o una app de luxómetro y escribe el valor abajo.</p>`;
+    const video = $('video', el), canvas = document.createElement('canvas');
+    const meter = new Light.LightMeter(video, canvas);
+    let timer, vals = [];
+    cleanup.push(() => { clearInterval(timer); meter.stop(); });
+    $('#lstart', el).onclick = async () => {
+      try {
+        await meter.start();
+        $('.cam', el).hidden = false; $('.row-btns', el).hidden = false;
+        timer = setInterval(() => {
+          const r = meter.read();
+          if (r.lux === null) {
+            $('#lux', el).textContent = '—';
+            status(el, 'Este navegador no informa de la exposición de la cámara: no se puede estimar la luz. Usa un luxómetro y escribe el valor abajo.', 'warn');
+            return;
+          }
+          vals.push(r.lux); if (vals.length > 10) vals.shift();
+          const v = median(vals);
+          el._lux = v;
+          $('#lux', el).textContent = `${Math.round(v)} lux`;
+          status(el, r.warnings.length ? '⚠️ ' + r.warnings.join(' ') : (Light.isCalibrated() ? 'Calibrado.' : 'Estimación sin calibrar.'), r.warnings.length ? 'warn' : '');
+        }, 400);
+      } catch (err) { status(el, 'No se ha podido acceder a la cámara: ' + esc(err.message), 'warn'); }
+    };
+    const saveAs = id => () => { if (el._lux) { setAnswer(id, Math.round(el._lux)); state.m.lightAuto = { calibrated: Light.isCalibrated() }; save(); } };
+    $('#lsave-m', el).onclick = saveAs('i_lux_m');
+    $('#lsave-t', el).onclick = saveAs('i_lux_t');
+    $('#lcal', el).onclick = () => {
+      const ref = +$('#lref', el).value;
+      if (!ref || !el._lux) return alertBox('Activa la cámara y escribe el valor del luxómetro.');
+      Light.setFactor(Light.getFactor() * ref / el._lux); vals = [];
+      alertBox('Luxómetro calibrado para este móvil.');
+    };
+  },
+
+  noise(el) {
+    el.innerHTML = `<h3>Medir el ruido</h3>
+      <div class="num"><label>Duración&nbsp;</label><select id="ndur"><option value="600">10 minutos (recomendado)</option><option value="300">5 minutos</option><option value="60">1 minuto (demostración)</option></select></div>
+      <button type="button" id="nstart">▶️ Empezar a medir</button>
+      <div class="status"></div>
+      <div class="meter" hidden><div class="big" id="nleq">—</div><div class="sub" id="ninfo"></div><canvas id="nchart" height="80"></canvas></div>
+      <details><summary>Calibrar con un sonómetro</summary><p>Mide a la vez con un sonómetro, al lado del móvil, y escribe su LAeq al terminar:</p><div class="num"><input type="number" id="nref" inputmode="decimal"><span>dB(A)</span></div><button type="button" class="sec small" id="ncal">Calibrar</button></details>
+      <p class="hint">${Noise.isCalibrated() ? 'Este móvil está calibrado.' : 'Este móvil no está calibrado: el valor es orientativo (el error puede ser de varios dB).'}</p>`;
+    let meter, endT, hist = [];
+    const chart = $('#nchart', el);
+    const stop = () => { meter && meter.running && meter.stop(); };
+    cleanup.push(stop);
+    const finish = () => {
+      stop();
+      const leq = meter.leq();
+      el._leq = leq;
+      state.m.noise = { leq: +leq.toFixed(1), l90: +meter.lN(90).toFixed(1), max: +meter.max.toFixed(1), seconds: Math.round(meter.samples.length / 8), calibrated: Noise.isCalibrated() }; save();
+      setAnswer('r_laeq', +leq.toFixed(1));
+      status(el, `✅ Medición terminada: <b>LAeq ${leq.toFixed(1)} dB(A)</b>, máximo ${meter.max.toFixed(1)}, fondo (L90) ${meter.lN(90).toFixed(1)}.`, 'ok');
+      $('#nstart', el).textContent = '🔁 Repetir medición';
+    };
+    $('#nstart', el).onclick = async () => {
+      if (meter && meter.running) { finish(); return; }
+      const dur = +$('#ndur', el).value;
+      hist = [];
+      meter = new Noise.NoiseMeter({
+        onTick: ({ inst, leq, seconds }) => {
+          hist.push(inst); if (hist.length > 400) hist.shift();
+          $('#nleq', el).textContent = `${leq.toFixed(1)} dB(A)`;
+          const rest = Math.max(0, dur - seconds);
+          $('#ninfo', el).textContent = `Instantáneo ${inst.toFixed(0)} dB(A) · quedan ${Math.floor(rest / 60)}:${String(Math.floor(rest % 60)).padStart(2, '0')}`;
+          drawChart(chart, hist);
+          if (seconds >= dur) finish();
+        }
+      });
+      try {
+        await meter.start();
+        $('.meter', el).hidden = false;
+        $('#nstart', el).textContent = '⏹ Terminar ya';
+        status(el, 'Midiendo… deja el móvil quieto y no hables cerca. Mantén la pantalla encendida.');
+        if ('wakeLock' in navigator) try { const wl = await navigator.wakeLock.request('screen'); cleanup.push(() => wl.release()); } catch { }
+      } catch (err) { status(el, 'No se ha podido acceder al micrófono: ' + esc(err.message), 'warn'); }
+    };
+    $('#ncal', el).onclick = () => {
+      const ref = +$('#nref', el).value;
+      if (!ref || !el._leq) return alertBox('Haz primero una medición y escribe el valor del sonómetro.');
+      Noise.setOffset(Noise.getOffset() + (ref - el._leq));
+      setAnswer('r_laeq', ref);
+      alertBox('Micrófono calibrado para este móvil.');
+    };
+  }
+};
+
+function drawChart(cv, data) {
+  cv.width = cv.clientWidth || 300;
+  const g = cv.getContext('2d'), w = cv.width, h = cv.height;
+  g.clearRect(0, 0, w, h);
+  const y = v => h - (Math.min(Math.max(v, 20), 100) - 20) / 80 * h;
+  g.strokeStyle = '#dc2626'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, y(55)); g.lineTo(w, y(55)); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#dc2626'; g.font = '10px sans-serif'; g.fillText('55 dB(A)', 4, y(55) - 3);
+  g.strokeStyle = '#2563eb'; g.beginPath();
+  data.forEach((v, i) => { const x = i / Math.max(data.length - 1, 1) * w; i ? g.lineTo(x, y(v)) : g.moveTo(x, y(v)); });
+  g.stroke();
+}
+
+function median(a) { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; }
+
+// ---------------- Informe ----------------
+function renderReport() {
+  const items = evaluate(state.a, state.m);
+  const v = verdict(items);
+  const list = companyList(items);
+  const byBlock = {};
+  items.forEach(i => (byBlock[i.bloque] ||= []).push(i));
+  const icon = { ok: '🟢', ambar: '🟠', rojo: '🔴', info: 'ℹ️' };
+  const worker = [...new Set(items.filter(i => i.trabajador && i.nivel !== 'ok').map(i => i.trabajador))];
+  const a = state.a;
+  const salud = [
+    Array.isArray(a.h_zonas) && a.h_zonas.length ? `Molestias musculoesqueléticas: ${a.h_zonas.join(', ')}` : '',
+    a.h_impide === 'si' ? 'Las molestias le han impedido trabajar' : '',
+    Array.isArray(a.h_visual) && a.h_visual.length ? `Síntomas visuales: ${a.h_visual.join(', ')}` : ''
+  ].filter(Boolean);
+  const meas = state.m;
+  return `
+    <h2>Resultado</h2>
+    <div class="verdict ${v.code}"><div class="v-label">${v.label}</div><p>${v.text}</p><p class="small">Propuesta automática. La valida el técnico de prevención antes de comunicarla (el INSST no admite la autoevaluación).</p></div>
+
+    <section class="report-part">
+      <h3>1. Lo que recibe la empresa</h3>
+      <p>Sin fotos, sin mediciones en bruto y sin datos de salud.</p>
+      ${list.length ? `<h4>Medios y medidas a cargo de la empresa</h4><ul>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>No se requieren medios adicionales.</p>'}
+      <p class="small">Revisión: cuando cambie el lugar de trabajo o, como propuesta, al cabo de un año.</p>
+    </section>
+
+    <section class="report-part">
+      <h3>2. Detalle para el técnico y el trabajador</h3>
+      ${Object.entries(byBlock).map(([b, arr]) => `<h4>${esc(b)}</h4><ul class="items">${arr.map(i =>
+        `<li class="${i.nivel}">${icon[i.nivel]} ${esc(i.texto)}${i.ref ? ` <span class="ref">${esc(i.ref)}</span>` : ''}</li>`).join('')}</ul>`).join('') || '<p>No hay datos suficientes.</p>'}
+      ${worker.length ? `<h4>Recomendaciones para ti</h4><ul>${worker.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      <h4>Mediciones</h4>
+      <ul class="small">
+        ${meas.noise ? `<li>Ruido: LAeq ${meas.noise.leq} dB(A), L90 ${meas.noise.l90}, máx. ${meas.noise.max}, ${meas.noise.seconds} s${meas.noise.calibrated ? ', calibrado' : ', sin calibrar'}</li>` : ''}
+        ${a.i_lux_m ? `<li>Iluminación: ${a.i_lux_m} lux (mañana)${a.i_lux_t ? `, ${a.i_lux_t} lux (tarde)` : ''}</li>` : ''}
+        ${meas.face ? `<li>Distancia a la pantalla (webcam): ${meas.face.distCm} cm${meas.face.calibrated ? ', calibrada' : ', sin calibrar'}</li>` : ''}
+        ${meas.posture ? `<li>Postura: rodilla ${Math.round(meas.posture.rodilla)}°, codo ${Math.round(meas.posture.codo)}°, cuello ${Math.round(meas.posture.cuello)}°</li>` : ''}
+        ${meas.glareDesk ? `<li>Brillos en la mesa: ${(meas.glareDesk.fraction * 100).toFixed(1)} % de la superficie</li>` : ''}
+        ${meas.glareScreen ? `<li>Reflejos en la pantalla: ${(meas.glareScreen.fraction * 100).toFixed(1)} %</li>` : ''}
+        ${meas.objects ? `<li>Elementos reconocidos en la foto: ${meas.objects.join(', ')}</li>` : ''}
+      </ul>
+    </section>
+
+    <section class="report-part conf">
+      <h3>3. Confidencial: vigilancia de la salud</h3>
+      <p class="small">Solo para el servicio de vigilancia de la salud (art. 22.4 Ley 31/1995). No se incluye en lo que recibe la empresa.</p>
+      ${salud.length ? `<ul>${salud.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>Sin datos.</p>'}
+    </section>
+
+    <nav class="nav no-print">
+      <button type="button" class="sec" id="prev">← Revisar respuestas</button>
+      <button type="button" id="print">Imprimir / guardar PDF</button>
+    </nav>
+    <p class="no-print"><button type="button" class="link" id="export">Descargar datos para el técnico (JSON)</button> · <button type="button" class="link" id="reset">Empezar de nuevo</button></p>`;
+}
+
+function bindReport() {
+  $('#prev').onclick = () => go(state.step - 1);
+  $('#print').onclick = () => window.print();
+  $('#reset').onclick = () => { if (confirmReset()) { localStorage.removeItem(KEY); Object.assign(state, { step: 0, a: {}, m: {} }); confirmed = new Set(); render(); } };
+  $('#export').onclick = () => {
+    const { h_zonas, h_impide, h_visual, ...noHealth } = state.a;
+    const data = { generado: new Date().toISOString(), respuestas: noHealth, mediciones: state.m, hallazgos: evaluate(state.a, state.m), veredicto: verdict(evaluate(state.a, state.m)).label };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href = url; link.download = 'evaluacion-teletrabajo.json'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+}
+let resetArmed = false;
+function confirmReset() {
+  if (resetArmed) { resetArmed = false; return true; }
+  resetArmed = true; alertBox('Pulsa otra vez «Empezar de nuevo» para borrar todas las respuestas.');
+  setTimeout(() => resetArmed = false, 5000);
+  return false;
+}
+
+// ---------------- Ejemplo de demostración ----------------
+function loadDemo() {
+  state.a = {
+    consent: true, p_tarea: 'oficina', p_horas: 7, p_pct: 'mas30', p_equipo: 'portatil', p_visita: 'no',
+    e_tipo: 'dormitorio', e_exclusivo: 'no', e_puerta: 'si', e_superficie: 11, e_espacio_silla: 'si', e_orden: 'si', e_ventana: 'detras', e_cortinas: 'si',
+    m_altura: 74, m_ancho: 100, m_fondo: 60, m_piernas_alto: 68, m_piernas_ancho: 80, m_espacio_teclado: 'si', m_mate: 'brillante',
+    s_altura_reg: 'no', s_respaldo_reg: 'no', s_lumbar: 'no', s_ruedas: 'no', s_reposabrazos: 'no', s_transpirable: 'si', s_asiento_alt: 46, s_pies: 'si',
+    pa_orientable: 'si', pa_brillo: 'si', pa_estable: 'si', pa_altura: 'muy', pa_teclado_ext: 'no', pa_raton_ext: 'si', pa_soporte: 'no', pa_dist: 52,
+    i_lux_m: 620, i_lux_t: 310, i_natural: 'si', i_artificial: 'si', i_flexo: 'no', i_deslumbra: 'no',
+    r_laeq: 58, r_fuentes: ['trafico', 'convivientes'], r_molesta: 3, r_llamadas: 'no',
+    t_temp: 22, t_hum: 48, t_calef: 'si', t_aire: 'no', t_ventila: 'si', t_inv: 'bien', t_ver: 'calor',
+    sg_enchufes: 'no', sg_instal: 'si', sg_paso: 'si', sg_luz_paso: 'si', sg_detector: 'no',
+    o_cargo: 'menores', o_cargo_horario: 'si', o_interrup: 'frecuentes', o_pausas: 'si', o_desconexion: 'no', o_aislamiento: 3, o_dp1: 4, o_dp2: 4,
+    h_zonas: ['cuello', 'lumbar'], h_impide: 'no', h_visual: ['secos', 'cabeza']
+  };
+  state.m = { posture: { ok: true, rodilla: 96, codo: 104, cadera: 98, cuello: 31, tronco: -4, gazeTop: 38, missing: [] }, glareDesk: { fraction: 0.034, glare: true } };
+  go(STEPS.length - 1);
+}
+
+// ---------------- Inicio ----------------
+loadPhotos().then(render);
