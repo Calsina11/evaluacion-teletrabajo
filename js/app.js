@@ -4,34 +4,98 @@ import { figure, pair, loadPhotos } from './illus.js';
 import * as Noise from './noise.js';
 import * as Light from './light.js';
 import * as V from './vision.js';
+import { recorrido } from './recorrido.js';
 
-const KEY = 'tt-eval-v1';
-const state = load();
+// ---------------- Evaluaciones con código ----------------
+// Cada evaluación se guarda en este dispositivo con su propio código. Se puede salir y volver
+// a entrar con el código hasta que se cierre. Varias personas pueden hacerla a la vez,
+// cada una en su móvil (o varias en el mismo dispositivo, cada una con su código).
+const STORE = 'tt-evaluaciones-v2';
+let current = null; // código activo
+const state = { step: 0, a: {}, m: {} };
 let cleanup = [];
 
-function load() {
-  try { return JSON.parse(localStorage.getItem(KEY)) || { step: 0, a: {}, m: {} }; }
-  catch { return { step: 0, a: {}, m: {} }; }
+function allEvals() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } }
+function writeEvals(e) { localStorage.setItem(STORE, JSON.stringify(e)); }
+function save() {
+  if (!current) return;
+  const e = allEvals();
+  e[current] = { ...(e[current] || { creada: new Date().toISOString() }), actualizada: new Date().toISOString(), data: state };
+  writeEvals(e);
 }
-function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+function newCode() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let c; const e = allEvals();
+  do { c = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => abc[b % abc.length]).join(''); } while (e[c]);
+  return c.slice(0, 3) + '-' + c.slice(3);
+}
+function openEval(code) {
+  const e = allEvals();
+  if (!e[code]) return false;
+  current = code;
+  Object.assign(state, { step: 0, a: {}, m: {} }, e[code].data || {});
+  sessionStorage.setItem('tt-actual', code);
+  return true;
+}
+function closeEval() {
+  const e = allEvals();
+  if (e[current]) { e[current].cerrada = new Date().toISOString(); writeEvals(e); }
+}
+function isClosed() { const e = allEvals(); return !!(current && e[current] && e[current].cerrada); }
+function leave() { current = null; sessionStorage.removeItem('tt-actual'); Object.assign(state, { step: 0, a: {}, m: {} }); renderHome(); }
+
+function renderHome(msg = '') {
+  cleanup.forEach(f => { try { f(); } catch { } }); cleanup = [];
+  $('#progress-bar').style.width = '0';
+  $('#progress-label').textContent = '';
+  $('#main').innerHTML = `
+    <h2>Evaluación del puesto de teletrabajo</h2>
+    <p>Recoge la información de tu puesto en unos 10 minutos, sin que nadie tenga que ir a tu casa.</p>
+    <section class="widget home">
+      <h3>Empezar una evaluación nueva</h3>
+      <p>Te daremos un código. Con él podrás salir y continuar más tarde donde lo dejaste.</p>
+      <button type="button" id="hnew">Crear evaluación nueva</button>
+    </section>
+    <section class="widget home">
+      <h3>Continuar una evaluación</h3>
+      <div class="num"><input type="text" id="hcode" placeholder="ABC-123" autocomplete="off" autocapitalize="characters" style="width:160px;text-transform:uppercase"><button type="button" id="hgo">Continuar</button></div>
+      <p class="warn">${esc(msg)}</p>
+      <p class="hint">Las evaluaciones se guardan en este dispositivo. Para continuar, entra desde el mismo móvil y navegador.</p>
+    </section>`;
+  $('#hnew').onclick = () => {
+    const code = newCode();
+    const e = allEvals(); e[code] = { creada: new Date().toISOString(), data: { step: 0, a: {}, m: {} } }; writeEvals(e);
+    openEval(code); confirmed = new Set(); render(true);
+  };
+  const go = () => {
+    const code = $('#hcode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(.{3})(.{3})$/, '$1-$2');
+    if (openEval(code)) { confirmed = new Set(); render(); } else renderHome('No hay ninguna evaluación con ese código en este dispositivo.');
+  };
+  $('#hgo').onclick = go;
+  $('#hcode').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------------- Render ----------------
-function render() {
+function render(justCreated = false) {
+  if (!current) return renderHome();
+  if (isClosed()) state.step = STEPS.length - 1;
   cleanup.forEach(f => { try { f(); } catch { } });
   cleanup = [];
   const step = STEPS[state.step];
   const main = $('#main');
   $('#progress-bar').style.width = `${(state.step / (STEPS.length - 1)) * 100}%`;
-  $('#progress-label').textContent = `Paso ${state.step + 1} de ${STEPS.length}`;
+  $('#progress-label').innerHTML = `Paso ${state.step + 1} de ${STEPS.length} · Código <b>${current}</b> · <button type="button" class="link light" id="salir">Salir</button>`;
+  $('#salir').onclick = () => { save(); leave(); };
 
   if (step.id === 'informe') { main.innerHTML = renderReport(); bindReport(); window.scrollTo(0, 0); return; }
 
   main.innerHTML = `
     <h2>${esc(step.title)}</h2>
     ${step.why ? `<p class="why"><b>Para qué sirve:</b> ${esc(step.why)}</p>` : ''}
+    ${justCreated ? `<div class="box code-box">Tu código es <b class="code">${current}</b>. Apúntalo: lo necesitarás para continuar si sales.</div>` : ''}
     ${step.html || ''}
     <div class="widgets">${(step.widgets || []).map(w => `<section class="widget" id="w-${w}"></section>`).join('')}</div>
     <form id="qs">${step.questions.map(renderQ).join('')}</form>
@@ -88,9 +152,11 @@ function renderQ(q) {
       break;
   }
   if (q.auto) {
-    // Medida automática: no se pide; se muestra el valor calculado y se puede corregir si hace falta
-    const shown = v !== undefined && v !== '' ? `<b>${esc(Math.round(v))} ${esc(q.unit)}</b> (calculado automáticamente)` : '<i>Se calculará con la medición</i>';
-    return `<details class="q auto" data-q="${q.id}"><summary>${esc(q.label)}: ${shown}</summary><p class="hint">Solo si quieres corregirlo o la medición no ha funcionado:</p>${input}</details>`;
+    // Dato automático: no se pide; se muestra lo detectado y se puede corregir si hace falta
+    const has = v !== undefined && v !== '';
+    const txt = !has ? '' : q.type === 'number' ? `${Math.round(v)} ${q.unit}` : q.type === 'yesno' ? ({ si: 'Sí', no: 'No', np: 'No procede' }[v] || v) : v;
+    const shown = has ? `<b>${esc(txt)}</b> <span class="det">detectado</span>` : '<i class="nd">no detectado: indícalo tú</i>';
+    return `<details class="q auto" data-q="${q.id}" ${has ? '' : 'open'}><summary>${esc(q.label)}: ${shown}</summary><p class="hint">Solo si quieres corregirlo o la medición no ha funcionado:</p>${input}</details>`;
   }
   return `<div class="q" data-q="${q.id}"><div class="label">${esc(q.label)}${q.optional ? ' <i>(opcional)</i>' : ''}</div>${ref}${hint}${input}</div>`;
 }
@@ -162,6 +228,7 @@ function loadImage(file) {
 function status(el, msg, cls = '') { const s = $('.status', el); s.className = 'status ' + cls; s.innerHTML = msg; }
 
 const WIDGETS = {
+  recorrido(el) { recorrido(el, { state, save, status, esc, cleanup, setAnswer }); },
   glareDesk(el) {
     el.innerHTML = `<h3>Foto de la superficie de la mesa</h3>
       <p>Siéntate en tu sitio, con las luces como las tienes al trabajar, y haz una foto de la mesa <b>desde tu posición, mirando hacia la pantalla</b>.</p>
@@ -836,16 +903,17 @@ function renderReport() {
     </section>
 
     <nav class="nav no-print">
-      <button type="button" class="sec" id="prev">← Revisar respuestas</button>
+      ${isClosed() ? '<span></span>' : '<button type="button" class="sec" id="prev">← Revisar respuestas</button>'}
       <button type="button" id="print">Imprimir / guardar PDF</button>
     </nav>
-    <p class="no-print"><button type="button" class="link" id="export">Descargar datos para el técnico (JSON)</button> · <button type="button" class="link" id="reset">Empezar de nuevo</button></p>`;
+    <p class="no-print"><button type="button" class="link" id="export">Descargar datos para el técnico (JSON)</button> · ${isClosed() ? '<b>Evaluación cerrada.</b>' : '<button type="button" class="link" id="reset">Cerrar la evaluación</button>'} · <button type="button" class="link" id="exit2">Salir</button></p>`;
 }
 
 function bindReport() {
-  $('#prev').onclick = () => go(state.step - 1);
+  const pv = $('#prev'); if (pv) pv.onclick = () => go(state.step - 1);
+  $('#exit2').onclick = () => { save(); leave(); };
   $('#print').onclick = () => window.print();
-  $('#reset').onclick = () => { if (confirmReset()) { localStorage.removeItem(KEY); Object.assign(state, { step: 0, a: {}, m: {} }); confirmed = new Set(); render(); } };
+  const rs = $('#reset'); if (rs) rs.onclick = () => { if (confirmReset()) { save(); closeEval(); render(); } };
   $('#export').onclick = () => {
     const { h_zonas, h_impide, h_visual, ...noHealth } = state.a;
     const data = { generado: new Date().toISOString(), respuestas: noHealth, mediciones: state.m, hallazgos: evaluate(state.a, state.m), veredicto: verdict(evaluate(state.a, state.m), state.a).label };
@@ -858,7 +926,7 @@ function bindReport() {
 let resetArmed = false;
 function confirmReset() {
   if (resetArmed) { resetArmed = false; return true; }
-  resetArmed = true; alertBox('Pulsa otra vez «Empezar de nuevo» para borrar todas las respuestas.');
+  resetArmed = true; alertBox('Pulsa otra vez «Cerrar la evaluación». Después ya no se podrán cambiar las respuestas.');
   setTimeout(() => resetArmed = false, 5000);
   return false;
 }
@@ -883,4 +951,7 @@ function loadDemo() {
 }
 
 // ---------------- Inicio ----------------
-loadPhotos().then(render);
+loadPhotos().then(() => {
+  const c = sessionStorage.getItem('tt-actual');
+  if (c && openEval(c)) render(); else renderHome();
+});

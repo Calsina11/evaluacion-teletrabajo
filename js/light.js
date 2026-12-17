@@ -76,3 +76,24 @@ export class LightMeter {
 
   stop() { this.stream && this.stream.getTracks().forEach(t => t.stop()); }
 }
+
+// Iluminancia a partir de la luminancia lineal media de un folio blanco y la exposición de la pista de vídeo
+export function luxFromTrack(meanLin, track) {
+  const st = track && track.getSettings ? track.getSettings() : {};
+  const t = st.exposureTime ? st.exposureTime / 10000 : null, iso = st.iso || null;
+  if (!t || !iso) return null;
+  const lMid = (K * N * N) / (t * iso);
+  return (Math.PI * lMid * (meanLin / 0.18) / RHO) * getFactor();
+}
+export function meanLinInQuad(source, corners, work = document.createElement('canvas')) {
+  const W = source.videoWidth || source.naturalWidth || source.width, H = source.videoHeight || source.naturalHeight || source.height;
+  const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
+  const cx = xs.reduce((a, b) => a + b) / 4, cy = ys.reduce((a, b) => a + b) / 4;
+  const bw = (Math.max(...xs) - Math.min(...xs)) * 0.4, bh = (Math.max(...ys) - Math.min(...ys)) * 0.4;
+  work.width = 64; work.height = 64;
+  const g = work.getContext('2d', { willReadFrequently: true });
+  g.drawImage(source, cx - bw / 2, cy - bh / 2, bw, bh, 0, 0, 64, 64);
+  const d = g.getImageData(0, 0, 64, 64).data; let s = 0;
+  for (let i = 0; i < d.length; i += 4) s += 0.2126 * srgbToLin(d[i] / 255) + 0.7152 * srgbToLin(d[i + 1] / 255) + 0.0722 * srgbToLin(d[i + 2] / 255);
+  return s / (d.length / 4);
+}

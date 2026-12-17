@@ -9,8 +9,8 @@ export const STEPS = [
     html: `
       <p>Esta herramienta recoge información sobre tu puesto de teletrabajo para que el servicio de prevención pueda evaluarlo <b>sin ir a tu casa</b> (art. 16 de la Ley 10/2021).</p>
       <ul>
-        <li>Tardarás unos <b>25 minutos</b>. Puedes parar y seguir después: las respuestas se guardan en este dispositivo.</li>
-        <li>Necesitas: <b>un folio A4</b>, <b>una cinta métrica</b> y, si puedes, a alguien que te haga una foto.</li>
+        <li>Tardarás unos <b>10 minutos</b>: un recorrido con la cámara del móvil de un minuto y unas preguntas sobre ti y tu jornada.</li>
+        <li>Solo necesitas <b>un folio A4 blanco</b>. Puedes parar y seguir después con tu código.</li>
         <li>Hazlo a tu <b>hora habitual de trabajo</b> y en el sitio donde trabajas.</li>
       </ul>
       <div class="box priv"><b>Tu privacidad.</b> Las fotos, el audio y el vídeo se analizan en tu propio móvil y no se envían a ningún sitio. A la empresa solo le llega el resultado (apto, apto con mejoras o no apto) y el material que necesitas. Las preguntas de salud solo las ve el servicio de vigilancia de la salud.</div>
@@ -44,76 +44,62 @@ export const STEPS = [
     ]
   },
   {
-    id: 'postura', title: 'Tu puesto con la cámara', why: 'Con la cámara calculamos automáticamente las medidas de tu puesto: altura de la mesa y del asiento, distancia del teclado al borde, pantalla, brillos y postura.',
-    html: `<p>Elige cómo prefieres hacerlo. Puedes hacer las dos opciones: cuanto más completes, más exacto será el resultado.</p>`,
+    id: 'recorrido', title: 'Recorrido con la cámara', why: 'En un minuto la cámara mide tu puesto: mesa, teclado, pantalla, silla, luz y ruido. No se guarda ninguna imagen.',
     questions: [],
-    widgets: ['posture', 'solo']
+    widgets: ['recorrido']
   },
   {
-    id: 'mesa', title: 'La mesa', why: 'Conocer el espacio de trabajo sobre la mesa.',
-    questions: [
-      { id: 'm_cabe', type: YN, label: '¿Te caben sobre la mesa la pantalla, el teclado, el ratón y los papeles sin que estén amontonados?', ref: 'RD 488/1997, anexo 1.d' },
-      { id: 'm_piernas', type: YN, label: '¿Puedes meter las piernas debajo de la mesa y moverlas sin chocar con nada?', ref: 'RD 488/1997, anexo 1.d' },
-      { id: 'm_espacio_teclado', type: YN, label: '¿Puedes apoyar las muñecas o antebrazos en la mesa delante del teclado?', ref: 'RD 488/1997, anexo 1.c' },
-      { id: 'm_altura', type: 'number', label: 'Altura de la mesa', unit: 'cm', min: 40, max: 120, optional: true, auto: true, ref: 'Recomendado 70–75 cm', hint: 'Se calcula sola con tu foto lateral. Solo tienes que tocarla si quieres corregirla.' }
-    ],
+    id: 'postura', title: 'Extra: tu postura (opcional)', why: 'Si alguien te puede ayudar o puedes apoyar el móvil a tu lado, analizamos también tu postura al trabajar.',
+    questions: [],
+    widgets: ['posture']
   },
   {
-    id: 'silla', title: 'La silla', why: 'Conocer qué ajustes tiene tu silla.',
+    id: 'revisar', title: 'Revisa lo detectado', why: 'Esto es lo que ha detectado la cámara. Solo tienes que tocar algo si no es correcto o no se ha podido detectar.',
     questions: [
-      { id: 's_altura_reg', type: YN, label: '¿Se puede regular la altura del asiento?', ref: 'RD 488/1997, anexo 1.e' },
-      { id: 's_respaldo_reg', type: YN, label: '¿El respaldo se puede reclinar y subir o bajar?', ref: 'RD 488/1997, anexo 1.e' },
-      { id: 's_lumbar', type: YN, label: '¿Tiene apoyo para la zona lumbar?' },
-      { id: 's_ruedas', type: YN, label: '¿Tiene base de 5 ruedas o patas?', ref: 'Estabilidad, RD 488/1997' },
-      { id: 's_reposabrazos', type: YN, label: '¿Tiene reposabrazos?' },
-      { id: 's_transpirable', type: YN, label: '¿El tapizado es transpirable (tela o malla)?' },
-      { id: 's_asiento_alt', type: 'number', label: 'Altura del asiento', unit: 'cm', min: 20, max: 80, optional: true, auto: true, ref: 'Regulable entre 35 y 50 cm', hint: 'Se calcula sola con tu foto lateral.' },
-      { id: 's_pies', type: YN, label: 'Sentado como trabajas, ¿tienes los pies apoyados en el suelo?', ref: 'RD 488/1997: reposapiés si se necesita' }
+      { id: 'm_altura', type: 'number', label: 'Altura de la mesa', unit: 'cm', min: 40, max: 120, auto: true, ref: 'Recomendado 70–75 cm' },
+      { id: 's_asiento_alt', type: 'number', label: 'Altura del asiento', unit: 'cm', min: 20, max: 80, auto: true, ref: 'Regulable entre 35 y 50 cm' },
+      { id: 'pa_dist', type: 'number', label: 'Distancia de los ojos a la pantalla', unit: 'cm', min: 15, max: 150, auto: true, ref: 'Mínimo 40 cm' },
+      { id: 'm_espacio_teclado', type: YN, auto: true, label: 'Espacio delante del teclado para apoyar las manos', ref: 'RD 488/1997, anexo 1.c' },
+      { id: 'pa_teclado_ext', type: YN, auto: true, label: 'Teclado independiente de la pantalla', ref: 'RD 488/1997, anexo 1.c', showIf: a => a.p_equipo !== 'sobremesa' },
+      { id: 'pa_raton_ext', type: YN, auto: true, label: 'Ratón externo', showIf: a => a.p_equipo !== 'sobremesa' },
+      { id: 'pa_soporte', type: YN, auto: true, label: 'Soporte que eleva el portátil', showIf: a => a.p_equipo === 'portatil' },
+      { id: 'pa_orientable', type: YN, auto: true, label: 'Pantalla orientable e inclinable', ref: 'RD 488/1997, anexo 1.b' },
+      { id: 's_ruedas', type: YN, auto: true, label: 'Silla con base de 5 ruedas o patas', ref: 'RD 488/1997, anexo 1.e' },
+      { id: 's_altura_reg', type: YN, auto: true, label: 'Altura del asiento regulable', ref: 'RD 488/1997, anexo 1.e' },
+      { id: 's_respaldo_reg', type: YN, auto: true, label: 'Respaldo regulable', ref: 'RD 488/1997, anexo 1.e' },
+      { id: 's_lumbar', type: YN, auto: true, label: 'Apoyo lumbar' },
+      { id: 's_reposabrazos', type: YN, auto: true, label: 'Reposabrazos' },
+      { id: 's_reposabrazos_reg', type: YN, auto: true, label: 'Reposabrazos regulables', showIf: a => a.s_reposabrazos === 'si' },
+      { id: 's_transpirable', type: YN, auto: true, label: 'Tapizado transpirable (tela o malla)' },
+      { id: 'i_lux_m', type: 'number', label: 'Luz sobre la mesa', unit: 'lux', min: 0, max: 100000, auto: true, ref: 'Recomendado ≥ 500 lux' },
+      { id: 'r_laeq', type: 'number', label: 'Ruido de fondo', unit: 'dB(A)', min: 20, max: 110, auto: true, ref: 'Recomendado ≤ 55 dB(A)' }
     ]
   },
   {
-    id: 'pantalla', title: 'Pantalla, teclado y ratón', why: 'Conocer tu equipo y cómo está colocada la pantalla.',
+    id: 'iluminacion', title: 'Luz y comodidad', why: 'Cómo notas la luz y tu puesto en el día a día.',
     questions: [
-      { id: 'pa_orientable', type: YN, label: '¿Puedes girar e inclinar la pantalla?', ref: 'RD 488/1997, anexo 1.b' },
-      { id: 'pa_brillo', type: YN, label: '¿Puedes ajustar fácilmente el brillo y el contraste?', ref: 'RD 488/1997, anexo 1.b' },
-      { id: 'pa_estable', type: YN, label: '¿La imagen es estable, sin parpadeos?', ref: 'RD 488/1997, anexo 1.b' },
-      
-      { id: 'pa_teclado_ext', type: YN, label: '¿Usas un teclado independiente del portátil?', ref: 'RD 488/1997, anexo 1.c', showIf: a => a.p_equipo === 'portatil' || a.p_equipo === 'portatil_monitor' },
-      { id: 'pa_raton_ext', type: YN, label: '¿Usas un ratón externo?', showIf: a => a.p_equipo === 'portatil' || a.p_equipo === 'portatil_monitor' },
-      { id: 'pa_soporte', type: YN, label: '¿Tienes un soporte que eleve el portátil?', showIf: a => a.p_equipo === 'portatil' },
-      { id: 'pa_dist', type: 'number', label: 'Distancia de los ojos a la pantalla', unit: 'cm', min: 15, max: 150, optional: true, auto: true, ref: 'Mínimo 40 cm', hint: 'Se calcula sola con la foto lateral o con la webcam.' }
-    ],
-    widgets: ['faceDistance', 'glareScreen']
-  },
-  {
-    id: 'iluminacion', title: 'Iluminación', why: 'Medir la luz que llega a tu mesa.',
-    html: `${pair('luz-bien', 'luz-mal', 'Folio donde apoyas las manos, móvil encima sin hacer sombra', 'El móvil tapa la luz y hace sombra')}`,
-    questions: [
-      { id: 'i_lux_m', type: 'number', label: 'Nivel de luz por la mañana', unit: 'lux', min: 0, max: 100000, auto: true, ref: 'Recomendado ≥ 500 lux', hint: 'Se rellena con la medición, o escribe el valor de un luxómetro.' },
-      { id: 'i_lux_t', type: 'number', label: 'Nivel de luz por la tarde', unit: 'lux', min: 0, max: 100000, optional: true, auto: true },
       { id: 'i_natural', type: YN, label: '¿Entra luz natural en la estancia?' },
       { id: 'i_artificial', type: YN, label: '¿Hay una luz general en el techo que ilumine toda la estancia?' },
-      { id: 'i_flexo', type: YN, label: '¿Tienes una lámpara de mesa (flexo) para leer documentos?' },
-      { id: 'i_deslumbra', type: YN, label: '¿Te deslumbra alguna luz o ventana mientras trabajas?', invert: true, ref: 'RD 488/1997, anexo 2.b' }
-    ],
-    widgets: ['light']
+      { id: 'i_flexo', type: YN, label: '¿Tienes una lámpara de mesa para leer documentos?' },
+      { id: 'i_deslumbra', type: YN, label: '¿Te molesta alguna luz o ventana mientras trabajas?', invert: true, ref: 'RD 488/1997, anexo 2.b' },
+      { id: 'pa_estable', type: YN, label: '¿La imagen de la pantalla se ve estable, sin parpadeos?', ref: 'RD 488/1997, anexo 1.b' },
+      { id: 'm_cabe', type: YN, label: '¿Te caben sobre la mesa todas tus cosas de trabajo sin que estén amontonadas?', ref: 'RD 488/1997, anexo 1.d' },
+      { id: 'm_piernas', type: YN, label: '¿Puedes mover las piernas debajo de la mesa sin chocar?', ref: 'RD 488/1997, anexo 1.d' },
+      { id: 's_pies', type: YN, label: 'Sentado como trabajas, ¿tienes los pies apoyados en el suelo?', ref: 'RD 488/1997, anexo 1.e' }
+    ]
   },
   {
-    id: 'ruido', title: 'Ruido', why: 'Medir el ruido que hay mientras trabajas.',
-    html: `${figure('movil-ruido', '')}<p>Deja el móvil sobre la mesa y sigue trabajando como siempre. No hables cerca del móvil durante la medición.</p>`,
+    id: 'ruido', title: 'Ruido', why: 'Cómo te afecta el ruido mientras trabajas.',
     questions: [
-      { id: 'r_laeq', type: 'number', label: 'Nivel de ruido medido (LAeq)', unit: 'dB(A)', min: 20, max: 110, auto: true, ref: 'Recomendado ≤ 55 dB(A), guía técnica PVD', hint: 'Se rellena con la medición.' },
-      { id: 'r_fuentes', type: 'multi', label: '¿De dónde viene el ruido? (puedes marcar varias)', options: [['trafico', 'Tráfico'], ['vecinos', 'Vecinos'], ['convivientes', 'Personas de casa'], ['obras', 'Obras'], ['equipos', 'Aparatos (lavadora, aire...)'], ['ninguna', 'No hay ruido destacable']] },
+      { id: 'r_fuentes', type: 'multi', label: '¿De dónde viene el ruido que notas? (puedes marcar varias)', options: [['trafico', 'Tráfico'], ['vecinos', 'Vecinos'], ['convivientes', 'Personas de casa'], ['obras', 'Obras'], ['equipos', 'Aparatos (lavadora, aire...)'], ['ninguna', 'No hay ruido destacable']] },
       { id: 'r_molesta', type: 'scale', label: '¿Cuánto te molesta el ruido para concentrarte?', min: 1, max: 5, labels: ['Nada', 'Muchísimo'] },
       { id: 'r_llamadas', type: YN, label: '¿El ruido te impide hacer llamadas o videollamadas con normalidad?', invert: true }
-    ],
-    widgets: ['noise']
+    ]
   },
   {
-    id: 'termico', title: 'Temperatura y humedad', why: 'Conocer la temperatura y la humedad de la estancia.',
-    html: `<p>El móvil no puede medir la temperatura. Usa un termómetro o termohigrómetro (la empresa te lo puede facilitar) o indica lo que marca el termostato.</p>`,
+    id: 'termico', title: 'Temperatura', why: 'Cómo notas la temperatura de la estancia.',
     questions: [
-      { id: 't_temp', type: 'number', label: 'Temperatura actual en la estancia', unit: '°C', min: 0, max: 45, ref: 'RD 486/1997, anexo III' },
+      { id: 't_temp', type: 'number', label: 'Si tienes termómetro o termostato, ¿qué temperatura marca ahora?', unit: '°C', min: 0, max: 45, optional: true, ref: 'RD 486/1997, anexo III' },
       { id: 't_hum', type: 'number', label: 'Humedad relativa (si la sabes)', unit: '%', min: 5, max: 100, optional: true, ref: '30–70 %' },
       { id: 't_calef', type: YN, label: '¿La estancia tiene calefacción?' },
       { id: 't_aire', type: YN, label: '¿Tiene aire acondicionado o ventilador?' },

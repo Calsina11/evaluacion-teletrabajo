@@ -39,7 +39,7 @@ export function evaluate(a, m = {}) {
   }
   if ((has(a.m_piernas_alto) && +a.m_piernas_alto < 65) || (has(a.m_piernas_ancho) && +a.m_piernas_ancho < 60))
     add('Mesa', 'ambar', 'El hueco para las piernas es insuficiente (mínimo 65 cm de alto y 60 cm de ancho).', 'Facilitar una mesa con hueco libre suficiente.', 'Retirar objetos de debajo de la mesa.', 'Guía técnica PVD');
-  if (no(a.m_espacio_teclado)) add('Mesa', 'ambar', 'No puede apoyar las manos delante del teclado (se recomiendan 10 cm).', '', 'Retirar el teclado hacia el fondo de la mesa.', 'RD 488/1997, anexo 1.c');
+  if (no(a.m_espacio_teclado) && !(m.rec && m.rec.arriba && m.rec.arriba.tecladoBorde !== undefined)) add('Mesa', 'ambar', 'No puede apoyar las manos delante del teclado (se recomiendan 10 cm).', '', 'Retirar el teclado hacia el fondo de la mesa.', 'RD 488/1997, anexo 1.c');
   if (no(a.m_cabe)) add('Mesa', 'ambar', 'La superficie de la mesa no es suficiente para pantalla, teclado, ratón y documentos.', 'Facilitar una mesa de dimensiones suficientes (recomendado 120 × 80 cm) o un brazo para el monitor.', '', 'RD 488/1997, anexo 1.d');
   if (no(a.m_piernas)) add('Mesa', 'ambar', 'No hay hueco suficiente para las piernas debajo de la mesa.', 'Facilitar una mesa con hueco libre (mínimo 65 cm de alto y 60 cm de ancho).', 'Retirar objetos de debajo de la mesa.', 'RD 488/1997, anexo 1.d');
   const glareDesk = m.glareDesk;
@@ -72,6 +72,18 @@ export function evaluate(a, m = {}) {
   if (m.face && m.face.backlight) add('Iluminación', 'ambar', 'La webcam detecta una fuente de luz fuerte detrás del trabajador: probable reflejo en la pantalla.', 'Facilitar estor si es una ventana.', 'Recolocar el puesto o la lámpara.', 'RD 488/1997, anexo 2.c');
   if (m.glareScreen && m.glareScreen.glare) add('Pantalla', 'ambar', 'La foto de la pantalla apagada muestra reflejos.', 'Facilitar estor o filtro antirreflejos como último recurso.', 'Reorientar la pantalla respecto a la ventana y las lámparas.', 'RD 488/1997, anexo 2.c');
   else if (m.glareScreen) add('Pantalla', 'ok', 'Sin reflejos apreciables en la pantalla.');
+
+  // ---------- Vista desde la silla (recorrido) ----------
+  const vista = m.vista;
+  if (vista && vista.gazeTop !== undefined && !(m.posture && m.posture.gazeTop !== undefined)) {
+    if (vista.gazeTop < -5) add('Pantalla', 'ambar', `El borde superior de la pantalla queda por encima de los ojos (${-vista.gazeTop}°).`, '', 'Bajar la pantalla o subir la silla.', 'Guía técnica PVD');
+    else if (vista.gazeTop > 25) add('Pantalla', 'ambar', `El borde superior de la pantalla queda ${vista.gazeTop}° por debajo de los ojos: obliga a bajar la cabeza.`, portatil ? 'Facilitar soporte elevador o monitor externo.' : 'Facilitar soporte o monitor regulable.', 'Subir la pantalla.', 'Guía técnica PVD');
+    else add('Pantalla', 'ok', `Borde superior de la pantalla ${vista.gazeTop}° bajo la horizontal de los ojos.`);
+  }
+  if (vista && vista.ventanaDelante) add('Iluminación', 'ambar', 'Hay una fuente de luz intensa delante del trabajador (probable ventana detrás de la pantalla): deslumbramiento.', 'Facilitar estor o cortina regulable.', 'Girar la mesa para que la ventana quede a un lado.', 'RD 488/1997, anexo 2.c');
+  if (state_silla(m)) add('Silla', 'info', `Silla reconocida: ${m.silla.tipoTexto} (detección automática, a confirmar por el técnico).`);
+  if (a.s_reposabrazos === 'si' && no(a.s_reposabrazos_reg)) add('Silla', 'info', 'Los reposabrazos no son regulables.');
+  if (m.rec && m.rec.arriba && m.rec.arriba.tecladoBorde !== undefined) add('Mesa', m.rec.arriba.tecladoBorde >= 10 ? 'ok' : 'ambar', `Teclado a ${m.rec.arriba.tecladoBorde} cm del borde de la mesa (recomendado ≥ 10 cm).`, '', m.rec.arriba.tecladoBorde >= 10 ? '' : 'Retirar el teclado hacia el fondo de la mesa.', 'RD 488/1997, anexo 1.c');
 
   // ---------- Postura (foto lateral) ----------
   const p = m.posture;
@@ -159,3 +171,5 @@ export function verdict(items, a = {}) {
 export function companyList(items) {
   return [...new Set(items.filter(i => (i.nivel === 'ambar' || i.nivel === 'rojo') && i.empresa).map(i => i.empresa))];
 }
+
+function state_silla(m) { return m && m.silla && m.silla.tipoTexto; }

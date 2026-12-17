@@ -54,6 +54,7 @@ export class NoiseMeter {
   }
 
   tick() {
+    if (this.paused) return; // p. ej. mientras habla la voz de la propia web
     this.an.getFloatFrequencyData(this.buf);
     let e = 0;
     for (let i = 1; i < this.buf.length; i++) {
