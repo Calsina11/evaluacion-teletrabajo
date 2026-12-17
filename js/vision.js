@@ -384,3 +384,57 @@ export function detectA4(source, work = document.createElement('canvas')) {
 export function a4Plane(det) {
   return det.landscape ? [[0, 0], [297, 0], [297, 210], [0, 210]] : [[0, 0], [210, 0], [210, 297], [0, 297]];
 }
+
+// Altura del tablero sin tocar la pantalla: con el folio de pie contra la pata, busca por encima
+// del folio la línea horizontal más marcada y continua (el canto del tablero) entre 45 y 110 cm.
+// Si hay dos líneas fuertes a 1–6 cm (cara de abajo y de arriba del tablero) se queda con la de arriba.
+export function deskEdgeHeight(source, det, work = document.createElement('canvas')) {
+  const SW = source.videoWidth || source.width, SH = source.videoHeight || source.height;
+  if (!det || !SW) return null;
+  const w = 320, h = Math.round(320 * SH / SW), k = w / SW;
+  work.width = w; work.height = h;
+  const g = work.getContext('2d', { willReadFrequently: true });
+  g.drawImage(source, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  const Y = new Float32Array(w * h);
+  for (let i = 0, j = 0; j < w * h; i += 4, j++) Y[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  const H = homography(det.corners, a4Plane(det));
+  const c = det.corners.map(p => [p[0] * k, p[1] * k]);
+  const cx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4;
+  const ws = Math.abs(c[1][0] - c[0][0]);
+  const x0 = Math.max(2, Math.round(cx - 2.5 * ws)), x1 = Math.min(w - 3, Math.round(cx + 2.5 * ws));
+  const topY = Math.min(c[0][1], c[1][1]);
+  const hAt = y => (297 - applyH(H, [cx / k, y / k])[1]) / 10;
+  const rows = [];
+  for (let y = Math.round(topY) - 2; y >= 3; y--) {
+    const hc = hAt(y);
+    if (hc < 45) continue;
+    if (hc > 110) break;
+    let sum = 0, pos = 0, neg = 0, n = 0;
+    for (let x = x0; x <= x1; x++) {
+      const df = Y[(y + 2) * w + x] - Y[(y - 2) * w + x];
+      sum += df; n++;
+      if (df > 8) pos++; else if (df < -8) neg++;
+    }
+    const agree = Math.abs(pos - neg) / n;
+    rows.push({ y, hc, score: Math.abs(sum / n) * agree, agree });
+  }
+  if (!rows.length) return null;
+  // máximos locales
+  // máximos locales en una ventana de ±3 filas; una meseta cuenta como un solo pico (su centro)
+  const peaks = [];
+  for (let i = 0; i < rows.length; i++) {
+    let isMax = true, j0 = i, j1 = i;
+    for (let j = Math.max(0, i - 3); j <= Math.min(rows.length - 1, i + 3); j++) if (rows[j].score > rows[i].score) { isMax = false; break; }
+    if (!isMax || (peaks.length && i - peaks[peaks.length - 1].i <= 3)) continue;
+    while (j1 + 1 < rows.length && rows[j1 + 1].score === rows[i].score) j1++;
+    const m = rows[(j0 + j1) >> 1];
+    peaks.push({ ...m, i });
+  }
+  peaks.sort((a, b) => b.score - a.score);
+  const best = peaks[0];
+  if (!best || best.score < 4 || best.agree < 0.45) return null;
+  const upper = peaks.find(p => p !== best && p.score >= 0.6 * best.score && p.hc - best.hc >= 1.5 && p.hc - best.hc <= 6);
+  const pick = upper || best;
+  return { cm: pick.hc, y: pick.y / k, score: +best.score.toFixed(1) };
+}

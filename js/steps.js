@@ -28,31 +28,9 @@ export const STEPS = [
     ]
   },
   {
-    id: 'recorrido', title: 'Recorrido con la cámara', why: 'Sigue las indicaciones de la voz. Al terminar verás lo que se ha detectado.',
+    id: 'recorrido', title: 'Recorrido con la cámara', why: 'Sigue las indicaciones de la voz. Las medidas se hacen solas.',
     questions: [],
     widgets: ['recorrido']
-  },
-  {
-    id: 'revisar', title: 'Revisa lo detectado', why: 'Esto es lo que ha medido la cámara. Toca algo solo si no es correcto o no se ha podido detectar.',
-    questions: [
-      { id: 'm_altura', type: 'number', label: 'Altura de la mesa', unit: 'cm', min: 40, max: 120, auto: true, ref: 'Recomendado 70–75 cm' },
-      { id: 's_asiento_alt', type: 'number', label: 'Altura del asiento', unit: 'cm', min: 20, max: 80, auto: true, ref: 'Regulable entre 35 y 50 cm' },
-      { id: 'pa_dist', type: 'number', label: 'Distancia de los ojos a la pantalla', unit: 'cm', min: 15, max: 150, auto: true, ref: 'Mínimo 40 cm' },
-      { id: 'm_espacio_teclado', type: YN, auto: true, label: 'Espacio delante del teclado para apoyar las manos', ref: 'RD 488/1997, anexo 1.c' },
-      { id: 'pa_teclado_ext', type: YN, auto: true, label: 'Teclado independiente de la pantalla', ref: 'RD 488/1997, anexo 1.c', showIf: a => a.p_equipo !== 'sobremesa' },
-      { id: 'pa_raton_ext', type: YN, auto: true, label: 'Ratón externo', showIf: a => a.p_equipo !== 'sobremesa' },
-      { id: 'pa_soporte', type: YN, auto: true, label: 'Soporte que eleva el portátil', showIf: a => a.p_equipo === 'portatil' },
-      { id: 'pa_orientable', type: YN, auto: true, label: 'Pantalla orientable e inclinable', ref: 'RD 488/1997, anexo 1.b' },
-      { id: 's_ruedas', type: YN, auto: true, label: 'Silla con base de 5 ruedas o patas', ref: 'RD 488/1997, anexo 1.e' },
-      { id: 's_altura_reg', type: YN, auto: true, label: 'Altura del asiento regulable', ref: 'RD 488/1997, anexo 1.e' },
-      { id: 's_respaldo_reg', type: YN, auto: true, label: 'Respaldo regulable', ref: 'RD 488/1997, anexo 1.e' },
-      { id: 's_lumbar', type: YN, auto: true, label: 'Apoyo lumbar' },
-      { id: 's_reposabrazos', type: YN, auto: true, label: 'Reposabrazos' },
-      { id: 's_reposabrazos_reg', type: YN, auto: true, label: 'Reposabrazos regulables', showIf: a => a.s_reposabrazos === 'si' },
-      { id: 's_transpirable', type: YN, auto: true, label: 'Tapizado transpirable (tela o malla)' },
-      { id: 'i_lux_m', type: 'number', label: 'Luz sobre la mesa', unit: 'lux', min: 0, max: 100000, auto: true, ref: 'Recomendado ≥ 500 lux' },
-      { id: 'r_laeq', type: 'number', label: 'Ruido de fondo', unit: 'dB(A)', min: 20, max: 110, auto: true, ref: 'Recomendado ≤ 55 dB(A)' }
-    ]
   },
   {
     id: 'tu_puesto', title: 'Tu puesto y tu jornada', why: 'Unas preguntas cortas para completar lo que no se ve en la cámara.',

@@ -154,6 +154,10 @@ export function evaluate(a, m = {}) {
   if (no(a.o_pausas)) add('Organización', 'ambar', 'No hace pausas durante la jornada.', 'Informar sobre pausas.', 'Hacer pausas breves (p. ej. 5–10 min cada hora).', 'RD 488/1997, art. 3.4');
   if (+a.o_aislamiento >= 4) add('Organización', 'info', 'Sensación de aislamiento elevada.', 'Reforzar la comunicación con el equipo.');
 
+  // Medidas automáticas que no se han podido obtener: las valora el técnico
+  const falta = [['m_altura', 'altura de la mesa'], ['pa_dist', 'distancia a la pantalla'], ['m_espacio_teclado', 'espacio delante del teclado'], ['s_ruedas', 'tipo de silla'], ['i_lux_m', 'luz sobre la mesa'], ['r_laeq', 'ruido de fondo']]
+    .filter(([k]) => a[k] === undefined || a[k] === null || a[k] === '').map(([, t]) => t);
+  if (falta.length) add('Datos', 'info', `No se ha podido medir con la cámara: ${falta.join(', ')}. Lo valora el técnico (videollamada o visita, art. 16 Ley 10/2021).`, '', '', '');
   return out;
 }
 

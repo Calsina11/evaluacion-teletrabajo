@@ -6,6 +6,7 @@ import * as Noise from './noise.js';
 import * as Light from './light.js';
 import { preloadClip, classify } from './clip.js';
 import { figure } from './illus.js';
+import { robustMean, averageProbs, median } from './robust.js';
 
 const FIG = { arriba: 'toma-arriba', silla_vista: 'toma-vista', altura: 'toma-altura', silla: 'toma-silla' };
 
@@ -58,7 +59,7 @@ export function recorrido(el, ctx) {
   const video = $('video'), ov = $('canvas.overlay'), out = $('canvas.out');
   const work = document.createElement('canvas');
   let stream, running = false, raf, idx = 0, voice = true, lastSaid = '', lastSayT = 0, tilt = null, live = null, noise = null, speaking = false;
-  let luxVals = [];
+  let luxVals = [], repetidas = new Set();
 
   const say = msg => {
     $('.say').textContent = msg;
@@ -113,7 +114,7 @@ export function recorrido(el, ctx) {
       // ruido en segundo plano durante todo el recorrido
       try { noise = new Noise.NoiseMeter({}); await noise.start(); } catch (e) { noise = null; console.warn('Sin micrófono', e); }
       if ('wakeLock' in navigator) try { const wl = await navigator.wakeLock.request('screen'); cleanup.push(() => wl.release()); } catch { }
-      idx = 0; startToma();
+      idx = 0; repetidas = new Set(); luxVals = []; startToma();
     } catch (err) { status(el, 'No se ha podido usar la cámara: ' + esc(err.message), 'warn'); stopAll(); }
   };
 
@@ -144,7 +145,14 @@ export function recorrido(el, ctx) {
         if (fail) { okSince = 0; if (now - lastSayT > 3500) say(fail.msg); }
         else {
           okSince ||= now;
-          if (now - okSince > 1200) { running = false; capture(t, r).then(next); return; }
+          if (now - okSince > 1200) {
+            running = false;
+            capture(t, r).then(ok => {
+              if (ok || repetidas.has(t.id)) { if (!ok) R[t.id] = { hecho: false, motivo: 'medida no fiable' }; next(); }
+              else { repetidas.add(t.id); say('Esta medida no ha salido bien. Vamos a repetirla.'); setTimeout(startToma, 2500); }
+            });
+            return;
+          }
         }
       }
       raf = requestAnimationFrame(loop);
@@ -237,81 +245,130 @@ export function recorrido(el, ctx) {
     c.getContext('2d').drawImage(video, 0, 0); return c;
   }
 
-  async function capture(t, r) {
-    say('Hecho.');
-    const img = frame();
-    try {
-      if (t.id === 'arriba') await capArriba(img, r.det);
-      else if (t.id === 'silla_vista') capVista(img, r.screen);
-      else if (t.id === 'altura') await capAltura(img, r.det);
-      else if (t.id === 'silla') await capSilla(img, r.chair);
-    } catch (e) { console.warn(e); }
-    R[t.id] = R[t.id] || { hecho: true };
-    save();
-    el.querySelector(`.tomas li[data-t="${t.id}"] .ok-mark`).textContent = '✅';
+  // Límites de lo "muy exagerado": fuera de aquí la medida no se acepta y se repite la toma.
+  const LIM = { tecladoBorde: [-3, 60], bordePantalla: [10, 120], mesa: [50, 110], gazeTop: [-45, 75] };
+  const fuera = (k, v) => v === null || v === undefined || v < LIM[k][0] || v > LIM[k][1];
+  const N_MUESTRAS = 5;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // Toma varias imágenes seguidas (el móvil ya está quieto) para medir varias veces.
+  async function muestras(t) {
+    const list = [];
+    for (let i = 0; i < N_MUESTRAS; i++) {
+      if (i) await sleep(220);
+      const img = frame();
+      const det = (t.id === 'arriba' || t.id === 'altura') ? V.detectA4(img, work) : null;
+      list.push({ img, det, tilt });
+    }
+    return list;
   }
 
-  async function capArriba(img, det) {
-    const H = V.homography(det.corners, V.a4Plane(det));
-    const sc = await V.scene(img);
-    const res = { hecho: true };
-    const kb = sc.objs.find(o => o.name === 'keyboard') || sc.objs.find(o => o.name === 'laptop');
-    if (kb) {
-      const b = kb.box, near = V.applyH(H, [b.originX + b.width / 2, b.originY + b.height]);
-      const d = Math.round((210 - near[1]) / 10);
-      if (d > -5 && d < 80) { res.tecladoBorde = d; state.a.m_espacio_teclado = d >= 10 ? 'si' : 'no'; }
+  // Devuelve true si la toma es válida; false si algo ha salido muy exagerado (se repite).
+  async function capture(t, r) {
+    say('Quieto un segundo…');
+    status(el, 'Midiendo…');
+    let ok = true;
+    try {
+      const S = await muestras(t);
+      if (t.id === 'arriba') ok = await capArriba(S);
+      else if (t.id === 'silla_vista') ok = capVista(S, r.screen);
+      else if (t.id === 'altura') ok = capAltura(S);
+      else if (t.id === 'silla') ok = await capSilla(S, r.chair);
+    } catch (e) { console.warn(e); }
+    status(el, '');
+    if (ok) {
+      R[t.id] = R[t.id] || { hecho: true };
+      el.querySelector(`.tomas li[data-t="${t.id}"] .ok-mark`).textContent = '✅';
     }
-    // pantallas: distancia del borde de la mesa a la base de la pantalla (en el plano de la mesa)
-    const screens = sc.objs.filter(o => o.name === 'tv' || o.name === 'laptop');
-    if (screens.length) {
-      const main = screens.find(o => o.name === 'tv') || screens[0];
-      const b = main.box, base = V.applyH(H, [b.originX + b.width / 2, b.originY + b.height]);
-      const d = Math.round((210 - base[1]) / 10);
-      if (d > 10 && d < 150) {
-        res.bordePantalla = d;
-        // los ojos quedan, de media, unos 15 cm por detrás del borde de la mesa
-        state.a.pa_dist = d + 15;
-      }
+    save();
+    return ok;
+  }
+
+  async function capArriba(S) {
+    const res = { hecho: true };
+    const tb = [], bp = [], scenes = [];
+    for (const s of S) {
+      if (!s.det) continue;
+      const H = V.homography(s.det.corners, V.a4Plane(s.det));
+      const sc = await V.scene(s.img);
+      scenes.push({ s, sc });
+      const kb = sc.objs.find(o => o.name === 'keyboard') || sc.objs.find(o => o.name === 'laptop');
+      if (kb) { const b = kb.box; tb.push((210 - V.applyH(H, [b.originX + b.width / 2, b.originY + b.height])[1]) / 10); }
+      const scr = sc.objs.find(o => o.name === 'tv') || sc.objs.find(o => o.name === 'laptop');
+      if (scr) { const b = scr.box; bp.push((210 - V.applyH(H, [b.originX + b.width / 2, b.originY + b.height])[1]) / 10); }
+    }
+    if (!scenes.length) return false;
+    const T = robustMean(tb), P = robustMean(bp);
+    res.muestras = { tecladoBorde: T && T.weights, bordePantalla: P && P.weights };
+    // muy exagerado → repetir
+    if (T && fuera('tecladoBorde', T.value)) return false;
+    if (P && fuera('bordePantalla', P.value)) return false;
+    if (T) { res.tecladoBorde = Math.round(T.value); state.a.m_espacio_teclado = res.tecladoBorde >= 10 ? 'si' : 'no'; }
+    // los ojos quedan, de media, unos 15 cm por detrás del borde de la mesa
+    if (P) { res.bordePantalla = Math.round(P.value); state.a.pa_dist = res.bordePantalla + 15; }
+    // equipo: lo que aparece en la mayoría de imágenes
+    const mayoria = f => scenes.filter(x => f(x.sc)).length > scenes.length / 2;
+    const sc = { monitor: mayoria(x => x.monitor), portatil: mayoria(x => x.portatil), kbExterno: mayoria(x => x.kbExterno === true), raton: mayoria(x => x.raton), teclado: mayoria(x => x.objs.some(o => o.name === 'keyboard')) };
+    const mid = scenes[scenes.length >> 1];
+    res.equipo = { ...sc, objetos: [...new Set(mid.sc.objs.map(o => o.es))] };
+    state.m.scene = res.equipo;
+    if (sc.monitor && sc.portatil) state.a.p_equipo = 'portatil_monitor';
+    else if (sc.portatil) state.a.p_equipo = 'portatil';
+    else if (sc.monitor) state.a.p_equipo = 'sobremesa';
+    if (sc.kbExterno || (sc.monitor && sc.teclado)) state.a.pa_teclado_ext = 'si';
+    else if (sc.portatil && !sc.teclado) state.a.pa_teclado_ext = 'no';
+    state.a.pa_raton_ext = sc.raton ? 'si' : 'no';
+    // tipo de pantalla con CLIP (media de dos imágenes)
+    const scrObj = mid.sc.objs.find(o => o.name === 'tv') || mid.sc.objs.find(o => o.name === 'laptop');
+    if (scrObj) {
       try {
-        const cl = await classify(img, b, ['pantalla']);
-        res.pantalla = cl.pantalla;
+        const cls = [await classify(mid.s.img, scrObj.box, ['pantalla'])];
+        const other = scenes[0] !== mid && scenes[0].sc.objs.find(o => o.name === scrObj.name);
+        if (other) cls.push(await classify(scenes[0].s.img, other.box, ['pantalla']));
+        const cl = averageProbs(cls);
+        res.pantalla = { label: cl.pantalla.label, p: +cl.pantalla.p.toFixed(2) };
         if (cl.pantalla.p > 0.4) {
           const l = cl.pantalla.label;
-          state.a.pa_orientable = l === 'monitor_ajustable' || l === 'portatil' || l === 'portatil_soporte' ? 'si' : state.a.pa_orientable;
+          state.a.pa_orientable = l === 'monitor_fijo' ? 'no' : 'si';
           if (l === 'portatil_soporte') state.a.pa_soporte = 'si';
           if (l === 'portatil') state.a.pa_soporte = 'no';
         }
       } catch (e) { console.warn(e); }
     }
-    res.equipo = { monitor: sc.monitor, portatil: sc.portatil, kbExterno: sc.kbExterno, raton: sc.raton, objetos: [...new Set(sc.objs.map(o => o.es))] };
-    state.m.scene = res.equipo;
-    if (sc.monitor && sc.portatil) state.a.p_equipo = 'portatil_monitor';
-    else if (sc.portatil) state.a.p_equipo = 'portatil';
-    else if (sc.monitor) state.a.p_equipo ||= 'sobremesa';
-    if (sc.kbExterno === true || (sc.monitor && sc.objs.some(o => o.name === 'keyboard'))) state.a.pa_teclado_ext = 'si';
-    else if (sc.portatil && !sc.objs.some(o => o.name === 'keyboard')) state.a.pa_teclado_ext = 'no';
-    state.a.pa_raton_ext = sc.raton ? 'si' : (state.a.pa_raton_ext || undefined);
-    // brillos de la mesa sin contar el folio
+    // brillos de la mesa sin contar el folio (en la imagen central)
+    const det = mid.s.det, img = mid.s.img;
     const xs = det.corners.map(p => p[0] / img.width), ys = det.corners.map(p => p[1] / img.height);
     const ex = { x: Math.min(...xs) - 0.02, y: Math.min(...ys) - 0.02, w: Math.max(...xs) - Math.min(...xs) + 0.04, h: Math.max(...ys) - Math.min(...ys) + 0.04 };
     const gr = V.analyzeGlare(img, document.createElement('canvas'), 'mesa', { x: 0.05, y: 0.3, w: 0.9, h: 0.65 }, ex);
     state.m.glareDesk = { fraction: gr.fraction, glare: gr.glare };
-    // luz sobre la mesa a partir del folio
+    // luz sobre la mesa a partir del folio (todas las lecturas durante la toma)
     const track = stream && stream.getVideoTracks()[0];
-    const ml = luxVals.length ? luxVals.sort((a, b) => a - b)[luxVals.length >> 1] : null;
-    const lux = ml ? Light.luxFromTrack(ml, track) : null;
-    if (lux) { res.lux = Math.round(lux); state.a.i_lux_m = Math.round(lux); }
+    const ml = robustMean(luxVals, { minSpread: 0.002 });
+    const lux = ml ? Light.luxFromTrack(ml.value, track) : null;
+    if (lux && lux > 5 && lux < 20000) { res.lux = Math.round(lux); state.a.i_lux_m = res.lux; }
     R.arriba = res;
+    return true;
   }
 
-  function capVista(img, screen) {
+  function capVista(S, screen) {
     const res = { hecho: true };
-    if (tilt !== null) {
+    const tilts = S.map(s => s.tilt).filter(x => x !== null);
+    if (tilts.length) {
       // con el móvil en vertical, beta = 90° mirando al frente; menos de 90° = mirando hacia abajo
-      res.anguloBorde = Math.round(90 - Math.abs(tilt));
+      const g = robustMean(tilts.map(b => 90 - Math.abs(b)));
+      if (fuera('gazeTop', g.value)) return false;
+      res.anguloBorde = Math.round(g.value);
       state.m.vista = { gazeTop: res.anguloBorde };
     }
     // fuentes de luz intensas delante (ventana o lámpara detrás de la pantalla)
+    const fr = S.map(s => brillantesFuera(s.img, screen));
+    res.luzDelante = median(fr);
+    state.m.vista = { ...(state.m.vista || {}), luzDelante: res.luzDelante, ventanaDelante: res.luzDelante > 0.08 };
+    R.silla_vista = res;
+    return true;
+  }
+
+  function brillantesFuera(img, screen) {
     const w = 160, h = Math.round(160 * img.height / img.width);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
@@ -323,50 +380,28 @@ export function recorrido(el, ctx) {
       const i = (y * w + x) * 4; n++;
       if (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245) bright++;
     }
-    res.luzDelante = n ? bright / n : 0;
-    state.m.vista = { ...(state.m.vista || {}), luzDelante: res.luzDelante, ventanaDelante: res.luzDelante > 0.08 };
-    R.silla_vista = res;
+    return n ? bright / n : 0;
   }
 
-  function capAltura(img, det) {
-    return new Promise(resolve => {
-      const H = V.homography(det.corners, V.a4Plane(det));
-      const sc = Math.min(1, 1600 / img.width);
-      out.width = img.width * sc; out.height = img.height * sc; out.hidden = false;
-      const g = out.getContext('2d'); g.drawImage(img, 0, 0, out.width, out.height);
-      $('.live').hidden = true;
-      say('Toca en la imagen el borde de arriba de la mesa.');
-      status(el, '<b>Toca en la imagen el borde de arriba del tablero.</b> <button type="button" class="small sec" id="tskip">Saltar</button>', 'info');
-      const res = { hecho: true };
-      let taps = 0;
-      const hgt = (x, y) => Math.round((297 - V.applyH(H, [x, y])[1]) / 10);
-      const done = () => { out.removeEventListener('click', onTap); R.altura = res; status(el, ''); out.hidden = true; $('.live').hidden = false; resolve(); };
-      const onTap = e => {
-        const b = out.getBoundingClientRect();
-        const x = (e.clientX - b.left) * out.width / b.width / sc, y = (e.clientY - b.top) * out.height / b.height / sc;
-        g.fillStyle = taps ? '#a855f7' : '#f97316'; g.beginPath(); g.arc(x * sc, y * sc, out.width / 90, 0, 7); g.fill();
-        if (taps === 0) {
-          res.mesa = hgt(x, y);
-          if (res.mesa > 50 && res.mesa < 110) state.a.m_altura = res.mesa;
-          taps++;
-          say('Si sale la silla, toca la parte de arriba del asiento.');
-          status(el, `Mesa: <b>${res.mesa} cm</b>. Si sale la silla, <b>toca la parte de arriba del asiento</b>. <button type="button" class="small sec" id="tskip">Terminar</button>`, 'info');
-          el.querySelector('#tskip').onclick = done;
-        } else {
-          res.asiento = hgt(x, y);
-          if (res.asiento > 25 && res.asiento < 75) state.a.s_asiento_alt = res.asiento;
-          done();
-        }
-        save();
-      };
-      out.addEventListener('click', onTap);
-      el.querySelector('#tskip').onclick = done;
-    });
+  // Altura de la mesa: se busca sola el canto del tablero encima del folio, en cada imagen.
+  function capAltura(S) {
+    const hs = S.filter(s => s.det).map(s => V.deskEdgeHeight(s.img, s.det, work)).filter(Boolean).map(x => x.cm);
+    const res = { hecho: true, lecturas: hs.map(x => +x.toFixed(1)) };
+    if (hs.length < 2) return false; // no se ha encontrado el tablero: repetir
+    const M = robustMean(hs);
+    if (fuera('mesa', M.value) || M.consistent < 0.5) return false;
+    res.mesa = Math.round(M.value);
+    state.a.m_altura = res.mesa;
+    R.altura = res;
+    return true;
   }
 
-  async function capSilla(img, box) {
+  async function capSilla(S, box) {
     status(el, 'Analizando la silla…');
-    const cl = await classify(img, box, ['tipo', 'reposabrazos', 'reposabrazos_reg', 'respaldo', 'lumbar', 'tapizado']);
+    const groups = ['tipo', 'reposabrazos', 'reposabrazos_reg', 'respaldo', 'lumbar', 'tapizado'];
+    const list = [];
+    for (const s of [S[0], S[S.length >> 1], S[S.length - 1]]) list.push(await classify(s.img, box, groups));
+    const cl = averageProbs(list);
     status(el, '');
     const res = { hecho: true, ...Object.fromEntries(Object.entries(cl).map(([k, v]) => [k, { label: v.label, p: +v.p.toFixed(2) }])) };
     const tipo = cl.tipo.label, oficina = tipo === 'oficina' || tipo === 'gaming';
@@ -383,24 +418,13 @@ export function recorrido(el, ctx) {
     res.tipoTexto = { oficina: 'silla de oficina con ruedas', gaming: 'silla tipo gaming con ruedas', comedor: 'silla de comedor o cocina', plegable: 'silla plegable', taburete: 'taburete', sillon: 'sofá o sillón' }[tipo];
     R.silla = res;
     state.m.silla = res;
+    return true;
   }
 
   function summary() {
-    const a = state.a, li = [];
-    const yn = v => v === 'si' ? 'sí' : v === 'no' ? 'no' : '—';
-    if (R.arriba) {
-      if (R.arriba.tecladoBorde !== undefined) li.push(`Teclado a <b>${R.arriba.tecladoBorde} cm</b> del borde de la mesa`);
-      if (a.pa_dist) li.push(`Distancia aproximada ojos–pantalla: <b>${a.pa_dist} cm</b>`);
-      if (R.arriba.equipo) li.push(`Equipo: ${esc(R.arriba.equipo.objetos.join(', '))}`);
-      if (R.arriba.lux) li.push(`Luz sobre la mesa: <b>${R.arriba.lux} lux</b>`);
-      if (state.m.glareDesk) li.push(state.m.glareDesk.glare ? 'Se ven brillos en la mesa' : 'Sin brillos en la mesa');
-    }
-    if (state.m.vista && state.m.vista.gazeTop !== undefined) li.push(`Borde de la pantalla: <b>${Math.abs(state.m.vista.gazeTop)}° ${state.m.vista.gazeTop >= 0 ? 'por debajo' : 'por encima'}</b> de los ojos`);
-    if (state.m.vista && state.m.vista.ventanaDelante) li.push('Hay una luz intensa delante (¿ventana detrás de la pantalla?)');
-    if (R.altura && R.altura.mesa) li.push(`Altura de la mesa: <b>${R.altura.mesa} cm</b>${R.altura.asiento ? `, asiento: <b>${R.altura.asiento} cm</b>` : ''}`);
-    if (R.silla && R.silla.tipoTexto) li.push(`Silla: ${R.silla.tipoTexto}; reposabrazos ${yn(a.s_reposabrazos)}; apoyo lumbar ${yn(a.s_lumbar)}`);
-    if (R.ruido) li.push(`Ruido de fondo: <b>${R.ruido.leq} dB(A)</b> (${R.ruido.seconds} s)`);
-    $('.res').innerHTML = li.length ? `<h4>Lo que se ha detectado</h4><ul>${li.map(x => `<li>${x}</li>`).join('')}</ul><p class="hint">En el paso siguiente puedes revisarlo y corregir lo que no esté bien.</p>` : '';
+    const fallo = TOMAS.filter(t => !R[t.id] || R[t.id].hecho === false);
+    $('.res').innerHTML = `<h4>${fallo.length ? 'Recorrido terminado' : '✅ Recorrido completado'}</h4>
+      <p>${fallo.length ? `No se ha podido medir: ${fallo.map(t => t.titulo.toLowerCase()).join(', ')}. No pasa nada: el técnico lo valorará. Si quieres, puedes repetir el recorrido.` : 'Ya tenemos todas las medidas.'} Pulsa <b>Siguiente</b> para las preguntas.</p>`;
     save();
   }
   if (Object.keys(R).length) summary();
