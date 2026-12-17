@@ -85,3 +85,5 @@ details.q.auto summary{color:var(--ink);font-weight:600}details.q.auto summary b
 ul.checks{list-style:none;padding:0;margin:8px 0;font-size:15px}ul.checks li.no{color:#b45309}
 .say{font-weight:700;font-size:18px;color:var(--blue);min-height:1.5em}
 .verdict.incompleto{background:#64748b}
+.toma{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;border-top:1px solid var(--line);padding:10px 0}.toma p{margin:4px 0;font-size:15px}
+#w-solo{border-color:#a7f3d0}

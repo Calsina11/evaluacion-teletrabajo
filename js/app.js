@@ -1,6 +1,6 @@
 import { STEPS } from './steps.js';
 import { evaluate, verdict, companyList } from './evaluate.js';
-import { figure, loadPhotos } from './illus.js';
+import { figure, pair, loadPhotos } from './illus.js';
 import * as Noise from './noise.js';
 import * as Light from './light.js';
 import * as V from './vision.js';
@@ -314,8 +314,11 @@ const WIDGETS = {
   },
 
   posture(el) {
-    el.innerHTML = `<div class="num"><label for="estatura"><b>¿Cuánto mides?</b>&nbsp;</label><input type="number" id="estatura" inputmode="numeric" min="120" max="220" value="${state.a.u_estatura ?? ''}"><span>cm</span></div>
-      <p class="hint">Tu estatura sirve de escala para convertir la foto en centímetros.</p>
+    el.innerHTML = `<h3>Opción A · Con el móvil apoyado o con ayuda</h3>
+      <p>La más completa: también analiza tu postura. Apoya el móvil a tu lado (en una estantería, una silla o una pila de libros) o pide a alguien que lo sostenga.</p>
+      ${pair('foto-lateral-bien', 'foto-lateral-mal', 'De lado, a 2–3 m, con el móvil en vertical a la altura de la mesa', 'Desde arriba o con el cuerpo cortado')}
+      <div class="num"><label for="estatura">¿Cuánto mides? <i>(opcional)</i>&nbsp;</label><input type="number" id="estatura" inputmode="numeric" min="120" max="220" value="${state.a.u_estatura ?? ''}"><span>cm</span></div>
+      <p class="hint">Si nos dices tu estatura, las medidas son más exactas.</p>
       <button type="button" id="livestart">🎥 Empezar con la cámara (recomendado)</button>
       <div class="live" hidden><div class="cam"><video playsinline muted></video><canvas class="overlay"></canvas></div>
         <ul class="checks"></ul><p class="say"></p>
@@ -382,8 +385,9 @@ const WIDGETS = {
     });
     const getH = () => {
       const H = +$('#estatura', el).value;
-      if (!H || H < 120 || H > 220) { alertBox('Escribe primero tu estatura en cm.'); return null; }
-      state.a.u_estatura = H; save(); return H;
+      if (H && H >= 120 && H <= 220) { state.a.u_estatura = H; state.m.estaturaSupuesta = false; save(); return H; }
+      state.m.estaturaSupuesta = true; save();
+      return 170; // estatura media aproximada: medidas menos exactas
     };
     $('input[type=file]', el).onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
@@ -501,6 +505,174 @@ const WIDGETS = {
         if (!box) { waitingTop = true; status(el, 'No he encontrado la pantalla en la foto. <b>Toca el borde superior de la pantalla</b>.', 'info'); }
         else status(el, '✅ Foto analizada. Si el recuadro azul no es la pantalla, repite la foto.', 'ok');
       } catch (err) { status(el, 'No se ha podido analizar: ' + esc(err.message), 'warn'); }
+    };
+  },
+
+  solo(el) {
+    el.innerHTML = `<h3>Opción B · Lo hago solo con un folio</h3>
+      <p>Solo necesitas un folio A4 blanco. La web te guiará en dos tomas y te dirá en voz alta cómo colocar el móvil.</p>
+      <div class="solo-steps"></div>
+      <div class="live" hidden><div class="cam"><video playsinline muted></video><canvas class="overlay"></canvas></div>
+        <ul class="checks"></ul><p class="say"></p>
+        <div class="row-btns"><button type="button" class="sec small" id="sstop">Parar</button><button type="button" class="sec small" id="svoice">🔊 Voz: sí</button></div></div>
+      <div class="status"></div><div class="tapzone"><canvas class="out" hidden></canvas></div><div class="res"></div>`;
+    const TOMAS = [
+      { id: 'arriba', title: '1. La mesa desde arriba',
+        prep: 'Pon el folio <b>apaisado</b> sobre la mesa, <b>pegado al borde</b> que queda hacia ti, justo delante del teclado. Ponte de pie detrás de la silla y enfoca la mesa desde arriba.',
+        voz: 'Enfoca la mesa desde arriba. Que se vean el folio, el teclado y la pantalla.' },
+      { id: 'lado', title: '2. La altura de la mesa',
+        prep: 'Pon el folio <b>de pie</b>, apoyado en la pata o el lateral de la mesa y <b>tocando el suelo</b>. Acerca la silla a la mesa. Agáchate a un lado y enfoca de lado: que se vean el suelo, el folio y el tablero.',
+        voz: 'Enfoca la mesa de lado. Que se vean el suelo, el folio y el tablero de la mesa.' }
+    ];
+    const done = state.m.solo || {};
+    const renderSteps = () => {
+      $('.solo-steps', el).innerHTML = TOMAS.map(t => `<div class="toma"><div><b>${t.title}</b> ${done[t.id] ? '✅' : ''}<p>${t.prep}</p></div>
+        <button type="button" class="small" data-toma="${t.id}">${done[t.id] ? 'Repetir' : 'Empezar'}</button></div>`).join('');
+      el.querySelectorAll('[data-toma]').forEach(b => b.onclick = () => start(TOMAS.find(t => t.id === b.dataset.toma)));
+    };
+    renderSteps();
+    const video = $('video', el), ov = $('canvas.overlay', el), cv = $('canvas.out', el);
+    const work = document.createElement('canvas');
+    let running = false, raf, voice = true, lastSaid = '', lastSayT = 0, tilt = null, live = null;
+    const say = msg => {
+      $('.say', el).textContent = msg;
+      const now = performance.now();
+      if (!voice || !('speechSynthesis' in window)) return;
+      if ((msg === lastSaid && now - lastSayT < 6000) || now - lastSayT < 2500) return;
+      speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(msg); u.lang = 'es-ES'; speechSynthesis.speak(u);
+      lastSaid = msg; lastSayT = now;
+    };
+    const onTilt = e => { if (e.beta !== null) tilt = Math.abs(e.beta); };
+    const stop = () => {
+      running = false; cancelAnimationFrame(raf);
+      video.srcObject && video.srcObject.getTracks().forEach(t => t.stop());
+      window.removeEventListener('deviceorientation', onTilt);
+      $('.live', el).hidden = true;
+    };
+    cleanup.push(stop);
+    $('#sstop', el).onclick = stop;
+    $('#svoice', el).onclick = e => { voice = !voice; e.target.textContent = voice ? '🔊 Voz: sí' : '🔇 Voz: no'; if (!voice) speechSynthesis.cancel(); };
+
+    const start = async toma => {
+      try {
+        if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { try { await DeviceOrientationEvent.requestPermission(); } catch { } }
+        window.addEventListener('deviceorientation', onTilt);
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } }, audio: false });
+        video.srcObject = stream; await video.play();
+        $('.live', el).hidden = false; cv.hidden = true; $('.res', el).innerHTML = '';
+        status(el, 'Preparando…');
+        if (toma.id === 'arriba' && !live) live = await V.createLive();
+        status(el, '');
+        running = true; say(toma.voz);
+        let okSince = 0, lastT = 0, prev = null;
+        const loop = t => {
+          if (!running) return;
+          if (t - lastT > 300 && video.readyState >= 2) {
+            lastT = t;
+            const checks = [];
+            const det = V.detectA4(video, work);
+            if (!det) checks.push({ ok: false, msg: 'No veo el folio. Que se vea entero, sin sombras ni objetos encima.' });
+            else if (det.fill < 0.012) checks.push({ ok: false, msg: 'El folio se ve muy pequeño. Acércate un poco.' });
+            else checks.push({ ok: true, msg: 'Folio detectado' });
+            if (toma.id === 'arriba') {
+              if (det && !det.landscape) checks.push({ ok: false, msg: 'Gira el folio para que quede apaisado, a lo largo del borde de la mesa.' });
+              if (live && (live.n = (live.n || 0) + 1) % 3 === 1) {
+                const od = live.objects.detectForVideo(video, t);
+                live.kb = (od.detections || []).find(d => d.categories[0].categoryName === 'keyboard' || d.categories[0].categoryName === 'laptop');
+                live.dets = od.detections || [];
+              }
+              checks.push(live && live.kb ? { ok: true, msg: 'Teclado visible' } : { ok: false, msg: 'No veo el teclado. Aléjate un poco para que se vea también.' });
+              if (tilt !== null) checks.push(tilt < 65 ? { ok: true, msg: 'Móvil inclinado hacia la mesa' } : { ok: false, msg: 'Inclina el móvil para mirar la mesa desde arriba.' });
+            } else {
+              if (det && det.landscape) checks.push({ ok: false, msg: 'Pon el folio de pie, en vertical, tocando el suelo.' });
+              if (tilt !== null) checks.push(Math.abs(tilt - 90) < 25 ? { ok: true, msg: 'Móvil recto' } : { ok: false, msg: 'Pon el móvil recto, en vertical, a la altura de la mesa.' });
+              if (det) checks.push(det.corners[2][1] < video.videoHeight * 0.92 ? { ok: true, msg: 'Se ve el suelo' } : { ok: false, msg: 'Baja un poco el móvil para que se vea el suelo bajo el folio.' });
+            }
+            // estabilidad
+            let still = false;
+            if (det && prev) still = Math.max(...det.corners.map((c, i) => Math.hypot(c[0] - prev[i][0], c[1] - prev[i][1]))) < video.videoWidth * 0.01;
+            prev = det ? det.corners : null;
+            checks.push(still ? { ok: true, msg: 'Imagen estable' } : { ok: false, msg: 'Mantén el móvil quieto un momento.' });
+            $('.checks', el).innerHTML = checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✅' : '⬜'} ${esc(c.msg)}</li>`).join('');
+            ov.width = video.clientWidth; ov.height = video.clientHeight;
+            const g = ov.getContext('2d'); g.clearRect(0, 0, ov.width, ov.height);
+            if (det) { const k = ov.width / video.videoWidth; g.strokeStyle = '#22c55e'; g.lineWidth = 3; g.beginPath(); det.corners.forEach((c, i) => i ? g.lineTo(c[0] * k, c[1] * k) : g.moveTo(c[0] * k, c[1] * k)); g.closePath(); g.stroke(); }
+            const fail = checks.find(c => !c.ok);
+            if (fail) { okSince = 0; say(fail.msg); }
+            else { okSince ||= t; if (t - okSince < 1200) say('Perfecto. No te muevas.'); else { capture(toma, det); return; } }
+          }
+          raf = requestAnimationFrame(loop);
+        };
+        raf = requestAnimationFrame(loop);
+      } catch (err) { status(el, 'No se ha podido usar la cámara: ' + esc(err.message), 'warn'); stop(); }
+    };
+
+    const capture = async (toma, det) => {
+      const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
+      c.getContext('2d').drawImage(video, 0, 0);
+      const dets = live && live.dets ? live.dets : [];
+      say('Listo.'); stop();
+      const img = new Image(); img.src = c.toDataURL('image/jpeg', 0.92); await img.decode();
+      const sc = Math.min(1, 1600 / img.naturalWidth);
+      cv.width = img.naturalWidth * sc; cv.height = img.naturalHeight * sc; cv.hidden = false;
+      const g = cv.getContext('2d'); g.drawImage(img, 0, 0, cv.width, cv.height);
+      const H = V.homography(det.corners, V.a4Plane(det));
+      if (toma.id === 'arriba') {
+        // objetos en la imagen capturada (más fiable que en vídeo)
+        let sceneR = null; try { sceneR = await V.scene(img); } catch (e) { console.warn(e); }
+        const kb = sceneR && (sceneR.objs.find(o => o.name === 'keyboard') || sceneR.objs.find(o => o.name === 'laptop'));
+        const out = {};
+        if (kb) {
+          const b = kb.box;
+          const near = V.applyH(H, [b.originX + b.width / 2, b.originY + b.height]); // borde del teclado más cercano
+          out.tecladoBorde = Math.round((210 - near[1]) / 10);
+          g.strokeStyle = '#3b82f6'; g.lineWidth = 3; g.strokeRect(b.originX * sc, b.originY * sc, b.width * sc, b.height * sc);
+        }
+        if (sceneR) {
+          state.m.scene = { ...(state.m.scene || {}), monitor: sceneR.monitor, portatil: sceneR.portatil, kbExterno: sceneR.kbExterno, raton: sceneR.raton, objetos: [...new Set(sceneR.objs.map(o => o.es))] };
+          if (sceneR.kbExterno === true) state.a.pa_teclado_ext = 'si';
+          if (sceneR.raton) state.a.pa_raton_ext = 'si';
+        }
+        // brillos de la mesa, sin contar el folio
+        const xs = det.corners.map(p => p[0] / img.naturalWidth), ys = det.corners.map(p => p[1] / img.naturalHeight);
+        const ex = { x: Math.min(...xs) - 0.02, y: Math.min(...ys) - 0.02, w: Math.max(...xs) - Math.min(...xs) + 0.04, h: Math.max(...ys) - Math.min(...ys) + 0.04 };
+        const gr = V.analyzeGlare(img, document.createElement('canvas'), 'mesa', { x: 0.05, y: 0.35, w: 0.9, h: 0.6 }, ex);
+        state.m.glareDesk = { fraction: gr.fraction, glare: gr.glare, source: 'toma desde arriba' };
+        if (out.tecladoBorde !== undefined && out.tecladoBorde > -5 && out.tecladoBorde < 80) {
+          state.m.tecladoBorde = out.tecladoBorde;
+          state.a.m_espacio_teclado = out.tecladoBorde >= 10 ? 'si' : 'no';
+        }
+        done.arriba = true; state.m.solo = done; save();
+        $('.res', el).innerHTML = out.tecladoBorde !== undefined
+          ? `<p>Distancia del teclado al borde de la mesa: <b>${out.tecladoBorde} cm</b>.</p>`
+          : '<p class="warn">No he encontrado el teclado en la imagen. Puedes repetir la toma.</p>';
+        status(el, '✅ Toma guardada.', 'ok'); renderSteps();
+      } else {
+        status(el, '<b>Toca en la imagen el borde de arriba del tablero de la mesa.</b>', 'info');
+        let taps = [];
+        const onTap = e => {
+          const r = cv.getBoundingClientRect();
+          const x = (e.clientX - r.left) * cv.width / r.width / sc, y = (e.clientY - r.top) * cv.height / r.height / sc;
+          taps.push([x, y]);
+          g.fillStyle = taps.length === 1 ? '#f97316' : '#a855f7'; g.beginPath(); g.arc(x * sc, y * sc, cv.width / 100, 0, 7); g.fill();
+          const hgt = p => Math.round((297 - V.applyH(H, p)[1]) / 10 + 0); // el borde inferior del folio está en el suelo
+          if (taps.length === 1) {
+            const mesa = hgt(taps[0]);
+            state.m.mesaSolo = mesa;
+            if (mesa > 50 && mesa < 110) state.a.m_altura = mesa;
+            save();
+            status(el, `Altura de la mesa: <b>${mesa} cm</b>. Si la silla sale en la imagen, <b>toca ahora la parte de arriba del asiento</b>. Si no, ya has terminado.`, 'info');
+          } else if (taps.length === 2) {
+            const asiento = hgt(taps[1]);
+            if (asiento > 25 && asiento < 75) { state.a.s_asiento_alt = asiento; }
+            state.m.asientoSolo = asiento; save();
+            cv.removeEventListener('click', onTap);
+            status(el, `✅ Mesa ${state.m.mesaSolo} cm · asiento ${asiento} cm (aproximado: la silla no está en el mismo plano que el folio).`, 'ok');
+          }
+          done.lado = true; state.m.solo = done; save(); renderSteps();
+        };
+        cv.addEventListener('click', onTap);
+      }
     };
   },
 

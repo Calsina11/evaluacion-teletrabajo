@@ -202,7 +202,7 @@ export async function detectObjects(img) {
 // ---------- 4. Brillos / reflejos ----------
 // Busca píxeles mucho más brillantes que su entorno y poco saturados (reflejo especular).
 // mode 'pantalla': pantalla apagada (fondo oscuro); mode 'mesa': superficie de la mesa.
-export function analyzeGlare(img, canvas, mode = 'mesa', region = null) {
+export function analyzeGlare(img, canvas, mode = 'mesa', region = null, exclude = null) {
   const W0 = img.naturalWidth || img.width, H0 = img.naturalHeight || img.height;
   const w = 400, h = Math.round(400 * H0 / W0);
   canvas.width = w; canvas.height = h;
@@ -223,6 +223,8 @@ export function analyzeGlare(img, canvas, mode = 'mesa', region = null) {
   for (let j = 0, i = 0; j < Y.length; j++, i += 4) {
     const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
     const sat = mx ? (mx - mn) / mx : 0;
+    const px = rx + (j % rw), py = ry + ((j / rw) | 0);
+    if (exclude && px >= exclude.x * w && px <= (exclude.x + exclude.w) * w && py >= exclude.y * h && py <= (exclude.y + exclude.h) * h) continue;
     if (Y[j] >= thr && sat < 0.35) {
       hits++;
       d[i] = 255; d[i + 1] = 0; d[i + 2] = 0; // marca en rojo
@@ -320,4 +322,65 @@ export function liveCheck(live, video, tilt = null) {
   const mv = live.history.length < 6 ? 1 : Math.max(...live.history.slice(1).map((p, i) => Math.hypot(p[0] - live.history[i][0], p[1] - live.history[i][1])));
   add('quieto', mv < 0.015, mv < 0.015 ? 'Imagen estable' : 'Quédate quieto unos segundos, con las manos en el teclado.');
   return { checks, ready: checks.every(c => c.ok) };
+}
+
+// ---------- 7. Detección automática del folio A4 ----------
+// Busca la mayor región blanca (muy clara y poco saturada) con forma de cuadrilátero.
+// Devuelve las 4 esquinas en píxeles de la fuente, en orden: sup-izq, sup-der, inf-der, inf-izq.
+export function detectA4(source, work = document.createElement('canvas')) {
+  const SW = source.videoWidth || source.naturalWidth || source.width;
+  const SH = source.videoHeight || source.naturalHeight || source.height;
+  if (!SW || !SH) return null;
+  const w = 320, h = Math.round(320 * SH / SW);
+  work.width = w; work.height = h;
+  const g = work.getContext('2d', { willReadFrequently: true });
+  g.drawImage(source, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  const Y = new Float32Array(w * h), sat = new Float32Array(w * h);
+  for (let i = 0, j = 0; j < w * h; i += 4, j++) {
+    const r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+    Y[j] = 0.299 * r + 0.587 * gg + 0.114 * b; sat[j] = mx ? (mx - mn) / mx : 0;
+  }
+  const sorted = Float32Array.from(Y).sort();
+  const med = sorted[sorted.length >> 1];
+  const thr = Math.max(med + 35, 140);
+  const mask = new Uint8Array(w * h);
+  for (let j = 0; j < w * h; j++) mask[j] = Y[j] >= thr && sat[j] < 0.28 ? 1 : 0;
+  // componente conexa más grande
+  const lab = new Int32Array(w * h); let best = null, id = 0;
+  const stack = new Int32Array(w * h);
+  for (let j = 0; j < w * h; j++) {
+    if (!mask[j] || lab[j]) continue;
+    id++; let sp = 0; stack[sp++] = j; lab[j] = id;
+    let n = 0, tl = [0, 0, Infinity], br = [0, 0, -Infinity], tr = [0, 0, -Infinity], bl = [0, 0, Infinity], touches = false;
+    while (sp) {
+      const k = stack[--sp], x = k % w, y = (k / w) | 0; n++;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) touches = true;
+      const s1 = x + y, s2 = x - y;
+      if (s1 < tl[2]) tl = [x, y, s1]; if (s1 > br[2]) br = [x, y, s1];
+      if (s2 > tr[2]) tr = [x, y, s2]; if (s2 < bl[2]) bl = [x, y, s2];
+      for (const nb of [k - 1, k + 1, k - w, k + w]) {
+        if (nb < 0 || nb >= w * h || lab[nb] || !mask[nb]) continue;
+        if ((nb === k - 1 && x === 0) || (nb === k + 1 && x === w - 1)) continue;
+        lab[nb] = id; stack[sp++] = nb;
+      }
+    }
+    if (!touches && (!best || n > best.n)) best = { n, q: [tl, tr, br, bl] };
+  }
+  if (!best || best.n < w * h * 0.004) return null;
+  const q = best.q.map(p => [p[0], p[1]]);
+  // área del cuadrilátero (fórmula del zapatero) frente al área de la región: debe ser parecida
+  let A = 0; for (let i = 0; i < 4; i++) { const [x1, y1] = q[i], [x2, y2] = q[(i + 1) % 4]; A += x1 * y2 - x2 * y1; }
+  A = Math.abs(A) / 2;
+  if (A < 1 || best.n / A < 0.8 || best.n / A > 1.15) return null;
+  const k = SW / w;
+  const corners = q.map(([x, y]) => [x * k, y * k]);
+  const side = (a, b) => Math.hypot(corners[a][0] - corners[b][0], corners[a][1] - corners[b][1]);
+  const horiz = (side(0, 1) + side(3, 2)) / 2, vert = (side(1, 2) + side(0, 3)) / 2;
+  return { corners, landscape: horiz >= vert, fill: best.n / (w * h) };
+}
+
+// Plano del folio en mm según su orientación en la imagen
+export function a4Plane(det) {
+  return det.landscape ? [[0, 0], [297, 0], [297, 210], [0, 210]] : [[0, 0], [210, 0], [210, 297], [0, 297]];
 }

@@ -44,11 +44,10 @@ export const STEPS = [
     ]
   },
   {
-    id: 'postura', title: 'Tu puesto visto de lado', why: 'Con la cámara calculamos automáticamente la altura de la mesa y del asiento, la distancia y la altura de la pantalla, si la mesa brilla y los ángulos de tu postura.',
-    html: `${pair('foto-lateral-bien', 'foto-lateral-mal', 'De lado, a 2–3 m, con el móvil en vertical a la altura de la mesa', 'Desde arriba o con el cuerpo cortado')}
-      <ol class="steps-list"><li>Siéntate como trabajas normalmente, con las manos en el teclado.</li><li>Pide a alguien que te haga la foto de lado. Si estás solo, apoya el móvil en una estantería y usa el temporizador.</li><li>Que se vea todo: de los pies a la cabeza, la silla, la mesa y la pantalla.</li></ol>`,
+    id: 'postura', title: 'Tu puesto con la cámara', why: 'Con la cámara calculamos automáticamente las medidas de tu puesto: altura de la mesa y del asiento, distancia del teclado al borde, pantalla, brillos y postura.',
+    html: `<p>Elige cómo prefieres hacerlo. Puedes hacer las dos opciones: cuanto más completes, más exacto será el resultado.</p>`,
     questions: [],
-    widgets: ['posture']
+    widgets: ['posture', 'solo']
   },
   {
     id: 'mesa', title: 'La mesa', why: 'Conocer el espacio de trabajo sobre la mesa.',
