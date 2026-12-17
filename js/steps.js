@@ -44,22 +44,20 @@ export const STEPS = [
     ]
   },
   {
-    id: 'postura', title: 'Foto lateral de tu puesto', why: 'Con una sola foto de lado calculamos automáticamente la altura de la mesa y del asiento, la distancia y la altura de la pantalla y los ángulos de tu postura.',
+    id: 'postura', title: 'Tu puesto visto de lado', why: 'Con la cámara calculamos automáticamente la altura de la mesa y del asiento, la distancia y la altura de la pantalla, si la mesa brilla y los ángulos de tu postura.',
     html: `${pair('foto-lateral-bien', 'foto-lateral-mal', 'De lado, a 2–3 m, con el móvil en vertical a la altura de la mesa', 'Desde arriba o con el cuerpo cortado')}
       <ol class="steps-list"><li>Siéntate como trabajas normalmente, con las manos en el teclado.</li><li>Pide a alguien que te haga la foto de lado. Si estás solo, apoya el móvil en una estantería y usa el temporizador.</li><li>Que se vea todo: de los pies a la cabeza, la silla, la mesa y la pantalla.</li></ol>`,
     questions: [],
     widgets: ['posture']
   },
   {
-    id: 'mesa', title: 'La mesa', why: 'Conocer el espacio de trabajo sobre la mesa y el material de la superficie.',
+    id: 'mesa', title: 'La mesa', why: 'Conocer el espacio de trabajo sobre la mesa.',
     questions: [
       { id: 'm_cabe', type: YN, label: '¿Te caben sobre la mesa la pantalla, el teclado, el ratón y los papeles sin que estén amontonados?', ref: 'RD 488/1997, anexo 1.d' },
       { id: 'm_piernas', type: YN, label: '¿Puedes meter las piernas debajo de la mesa y moverlas sin chocar con nada?', ref: 'RD 488/1997, anexo 1.d' },
       { id: 'm_espacio_teclado', type: YN, label: '¿Puedes apoyar las muñecas o antebrazos en la mesa delante del teclado?', ref: 'RD 488/1997, anexo 1.c' },
-      { id: 'm_mate', type: 'radio', label: '¿Cómo es la superficie de la mesa?', ref: 'RD 488/1997, anexo 1.d', options: [['mate', 'De madera, laminado o similar sin brillo'], ['brillante', 'De cristal, lacada o con brillo'], ['nose', 'No lo sé']] },
       { id: 'm_altura', type: 'number', label: 'Altura de la mesa', unit: 'cm', min: 40, max: 120, optional: true, auto: true, ref: 'Recomendado 70–75 cm', hint: 'Se calcula sola con tu foto lateral. Solo tienes que tocarla si quieres corregirla.' }
     ],
-    widgets: ['glareDesk']
   },
   {
     id: 'silla', title: 'La silla', why: 'Conocer qué ajustes tiene tu silla.',

@@ -43,11 +43,8 @@ export function evaluate(a, m = {}) {
   if (no(a.m_cabe)) add('Mesa', 'ambar', 'La superficie de la mesa no es suficiente para pantalla, teclado, ratón y documentos.', 'Facilitar una mesa de dimensiones suficientes (recomendado 120 × 80 cm) o un brazo para el monitor.', '', 'RD 488/1997, anexo 1.d');
   if (no(a.m_piernas)) add('Mesa', 'ambar', 'No hay hueco suficiente para las piernas debajo de la mesa.', 'Facilitar una mesa con hueco libre (mínimo 65 cm de alto y 60 cm de ancho).', 'Retirar objetos de debajo de la mesa.', 'RD 488/1997, anexo 1.d');
   const glareDesk = m.glareDesk;
-  if (a.m_mate === 'brillante' || (glareDesk && glareDesk.glare && a.m_mate !== 'mate'))
-    add('Mesa', 'ambar', `La superficie de la mesa es brillante${glareDesk && glareDesk.glare ? ' (la foto muestra reflejos)' : ''}.`, 'Facilitar un tapete de escritorio mate o una mesa de acabado mate.', '', 'RD 488/1997, anexo 1.d');
-  else if (glareDesk && glareDesk.glare && a.m_mate === 'mate')
-    add('Mesa', 'info', 'El trabajador indica que la mesa es mate, pero la foto muestra brillos. Revisar la foto con el técnico.');
-  else if (a.m_mate === 'mate') add('Mesa', 'ok', 'Superficie de la mesa mate.');
+  if (glareDesk && glareDesk.glare) add('Mesa', 'ambar', 'Se detectan brillos en la superficie de la mesa: probablemente no es mate (a confirmar por el técnico con la imagen).', 'Facilitar un tapete de escritorio mate o una mesa de acabado mate.', '', 'RD 488/1997, anexo 1.d');
+  else if (glareDesk) add('Mesa', 'ok', 'No se detectan brillos en la superficie de la mesa.');
 
   // ---------- Silla ----------
   const sillaMal = [];
@@ -148,7 +145,9 @@ export function evaluate(a, m = {}) {
   return out;
 }
 
-export function verdict(items) {
+export function verdict(items, a = {}) {
+  const answered = Object.keys(a).filter(k => k !== 'consent').length;
+  if (answered < 15) return { code: 'incompleto', label: 'Datos insuficientes', text: 'Faltan demasiadas respuestas o mediciones para valorar el puesto.' };
   const rojos = items.filter(i => i.nivel === 'rojo').length;
   const ambar = items.filter(i => i.nivel === 'ambar').length;
   if (rojos) return { code: 'no_apto', label: 'No apto', text: 'El puesto tiene deficiencias que no se corrigen solo con material. Se propone visita técnica con consentimiento, otro espacio o trabajo presencial.' };

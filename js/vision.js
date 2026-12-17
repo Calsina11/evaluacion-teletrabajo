@@ -118,6 +118,23 @@ export async function findScreen(img) {
   return scr ? scr.box : null;
 }
 
+// Elementos del puesto en una imagen: pantalla, portátil, teclado externo, ratón, silla
+export async function scene(img) {
+  const objs = await detectObjects(img);
+  const best = n => objs.filter(o => o.name === n).sort((a, b) => b.score - a.score)[0] || null;
+  const laptop = best('laptop'), tv = best('tv'), kb = best('keyboard'), mouse = best('mouse'), chair = best('chair');
+  // Un teclado detectado aparte (fuera de la caja del portátil) indica teclado externo
+  let kbExterno = null;
+  if (kb && laptop) {
+    const a = kb.box, l = laptop.box;
+    const ix = Math.max(0, Math.min(a.originX + a.width, l.originX + l.width) - Math.max(a.originX, l.originX));
+    const iy = Math.max(0, Math.min(a.originY + a.height, l.originY + l.height) - Math.max(a.originY, l.originY));
+    kbExterno = (ix * iy) / (a.width * a.height) < 0.5;
+  } else if (kb && tv) kbExterno = true;
+  const screen = tv || laptop;
+  return { objs, screenBox: screen ? screen.box : null, monitor: !!tv, portatil: !!laptop, kbExterno, raton: !!mouse, silla: !!chair };
+}
+
 // Ángulo de la línea ojo → borde superior de la pantalla (punto marcado por el usuario).
 // + = el borde está por debajo de los ojos (grados bajo la horizontal).
 export function gazeToScreenTop(eye, top, facing) {
@@ -248,3 +265,59 @@ export function applyH(H, [x, y]) {
 }
 // Esquinas del A4 apaisado tal y como se marcan: sup-izq, sup-der, inf-der, inf-izq (mm)
 export const A4 = [[0, 0], [297, 0], [297, 210], [0, 210]];
+
+// ---------- 6. Modo guiado en directo ----------
+// Analiza la imagen de la cámara de forma continua y dice qué falta para una buena captura.
+export async function createLive() {
+  const pose = await getTask('pose', 'VIDEO');
+  let objects = null;
+  try { objects = await getTask('objects', 'VIDEO'); } catch (e) { console.warn(e); }
+  return { pose, objects, n: 0, lastScreen: null, history: [] };
+}
+
+// Devuelve { checks: [{id, ok, msg}], ready, landmarks }
+export function liveCheck(live, video, tilt = null) {
+  const t = performance.now();
+  live.n++;
+  const res = live.pose.detectForVideo(video, t);
+  if (live.objects && live.n % 3 === 1) {
+    const od = live.objects.detectForVideo(video, t + 0.1);
+    const scr = (od.detections || []).filter(d => ['tv', 'laptop'].includes(d.categories[0].categoryName))
+      .sort((a, b) => b.categories[0].score - a.categories[0].score)[0];
+    live.lastScreen = scr ? scr.boundingBox : null;
+  }
+  const checks = [];
+  const add = (id, ok, msg) => checks.push({ id, ok, msg });
+  const lm = res.landmarks && res.landmarks[0];
+  if (!lm) {
+    add('persona', false, 'No te veo. Siéntate en tu sitio y que la cámara te enfoque de lado.');
+    return { checks, ready: false };
+  }
+  const vis = i => (lm[i].visibility ?? 1) > 0.5 && lm[i].x > 0.01 && lm[i].x < 0.99 && lm[i].y > 0.01 && lm[i].y < 0.99;
+  const anyVis = (a, b) => vis(a) || vis(b);
+  add('persona', true, 'Persona detectada');
+  const headOk = anyVis(7, 8) || vis(0);
+  const feetOk = anyVis(27, 28) && (anyVis(29, 30) || anyVis(31, 32));
+  if (!headOk) add('cuerpo', false, 'No se ve tu cabeza. Aleja un poco el móvil o súbelo.');
+  else if (!feetOk) add('cuerpo', false, 'No se ven tus pies. Aleja un poco el móvil o bájalo a la altura de la mesa.');
+  else add('cuerpo', true, 'Cuerpo entero visible');
+  // De lado: hombros casi superpuestos en horizontal respecto a la longitud del tronco
+  const shW = Math.abs(lm[11].x - lm[12].x) * video.videoWidth;
+  const torso = Math.hypot((lm[11].x - lm[23].x) * video.videoWidth, (lm[11].y - lm[23].y) * video.videoHeight) || 1;
+  add('lado', shW / torso < 0.45, shW / torso < 0.45 ? 'Vista de lado' : 'La cámara te ve de frente. Colócala a tu lado, a la altura de la mesa.');
+  // Tamaño: la persona no debe ocupar demasiado poco
+  const ys = lm.map(p => p.y), h = Math.max(...ys) - Math.min(...ys);
+  if (h < 0.4) add('tamano', false, 'Estás muy lejos. Acerca un poco el móvil.');
+  else add('tamano', true, 'Distancia correcta');
+  add('pantalla', !!live.lastScreen, live.lastScreen ? 'Pantalla visible' : 'No veo la pantalla. Que se vea también la pantalla en la imagen.');
+  if (tilt !== null) {
+    const ok = Math.abs(tilt - 90) < 20;
+    add('movil', ok, ok ? 'Móvil recto' : 'Pon el móvil recto, en vertical, sin inclinarlo.');
+  }
+  // Quietud: poco movimiento de la cadera y el hombro en los últimos fotogramas
+  live.history.push([lm[11].x, lm[11].y, lm[23].x, lm[23].y]);
+  if (live.history.length > 6) live.history.shift();
+  const mv = live.history.length < 6 ? 1 : Math.max(...live.history.slice(1).map((p, i) => Math.hypot(p[0] - live.history[i][0], p[1] - live.history[i][1])));
+  add('quieto', mv < 0.015, mv < 0.015 ? 'Imagen estable' : 'Quédate quieto unos segundos, con las manos en el teclado.');
+  return { checks, ready: checks.every(c => c.ok) };
+}

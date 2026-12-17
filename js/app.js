@@ -316,7 +316,12 @@ const WIDGETS = {
   posture(el) {
     el.innerHTML = `<div class="num"><label for="estatura"><b>¿Cuánto mides?</b>&nbsp;</label><input type="number" id="estatura" inputmode="numeric" min="120" max="220" value="${state.a.u_estatura ?? ''}"><span>cm</span></div>
       <p class="hint">Tu estatura sirve de escala para convertir la foto en centímetros.</p>
-      ${photoInput('📷 Hacer o subir la foto lateral')}
+      <button type="button" id="livestart">🎥 Empezar con la cámara (recomendado)</button>
+      <div class="live" hidden><div class="cam"><video playsinline muted></video><canvas class="overlay"></canvas></div>
+        <ul class="checks"></ul><p class="say"></p>
+        <div class="row-btns"><button type="button" class="sec small" id="livestop">Parar</button><button type="button" class="sec small" id="voice">🔊 Voz: sí</button></div></div>
+      <p class="hint">Apoya el móvil en una estantería o silla a tu lado, a la altura de la mesa. La web te irá diciendo en voz alta qué ajustar y hará la captura sola cuando todo esté bien.</p>
+      <details><summary>Prefiero subir una foto</summary>${photoInput('📷 Hacer o subir la foto lateral')}</details>
       <div class="status"></div><div class="tapzone"><canvas class="out" hidden></canvas></div><div class="res"></div>`;
     const cv = $('canvas', el);
     let img, res, s, meas, waitingTop = false;
@@ -375,12 +380,95 @@ const WIDGETS = {
       commit(); draw(); show();
       status(el, '✅ Foto analizada. Puedes repetirla si quieres.', 'ok');
     });
+    const getH = () => {
+      const H = +$('#estatura', el).value;
+      if (!H || H < 120 || H > 220) { alertBox('Escribe primero tu estatura en cm.'); return null; }
+      state.a.u_estatura = H; save(); return H;
+    };
     $('input[type=file]', el).onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
-      const H = +$('#estatura', el).value;
-      if (!H || H < 120 || H > 220) { alertBox('Escribe primero tu estatura en cm.'); e.target.value = ''; return; }
-      state.a.u_estatura = H; save();
-      img = await loadImage(f);
+      const H = getH(); if (!H) { e.target.value = ''; return; }
+      await analyze(await loadImage(f), H);
+    };
+    // ---- modo en directo ----
+    const video = $('.live video', el), ov = $('.live canvas.overlay', el);
+    let live, raf, okSince = 0, lastSaid = '', lastSayT = 0, tilt = null, voice = true, running = false;
+    const say = msg => {
+      $('.say', el).textContent = msg;
+      const now = performance.now();
+      if (!voice || !('speechSynthesis' in window)) return;
+      if (msg === lastSaid && now - lastSayT < 6000) return;
+      if (now - lastSayT < 2500) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(msg); u.lang = 'es-ES'; speechSynthesis.speak(u);
+      lastSaid = msg; lastSayT = now;
+    };
+    const onTilt = e => { if (e.beta !== null) tilt = Math.abs(e.beta); };
+    const stopLive = () => {
+      running = false; cancelAnimationFrame(raf);
+      video.srcObject && video.srcObject.getTracks().forEach(t => t.stop());
+      window.removeEventListener('deviceorientation', onTilt);
+      $('.live', el).hidden = true;
+    };
+    cleanup.push(stopLive);
+    $('#voice', el).onclick = e => { voice = !voice; e.target.textContent = voice ? '🔊 Voz: sí' : '🔇 Voz: no'; if (!voice) speechSynthesis.cancel(); };
+    $('#livestop', el).onclick = stopLive;
+    $('#livestart', el).onclick = async () => {
+      const H = getH(); if (!H) return;
+      try {
+        if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
+          try { await DeviceOrientationEvent.requestPermission(); } catch { }
+        }
+        window.addEventListener('deviceorientation', onTilt);
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+        video.srcObject = stream; await video.play();
+        $('.live', el).hidden = false;
+        status(el, 'Cargando el análisis de imagen…');
+        live = await V.createLive();
+        status(el, '');
+        running = true; okSince = 0;
+        say('Colócate de lado y que se vea todo tu cuerpo y la pantalla.');
+        let lastT = 0;
+        const loop = t => {
+          if (!running) return;
+          if (t - lastT > 250 && video.readyState >= 2) {
+            lastT = t;
+            const r = V.liveCheck(live, video, tilt);
+            $('.checks', el).innerHTML = r.checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✅' : '⬜'} ${esc(c.msg)}</li>`).join('');
+            drawLive(r);
+            const fail = r.checks.find(c => !c.ok);
+            if (fail) { okSince = 0; say(fail.msg); }
+            else {
+              okSince ||= t;
+              if (t - okSince < 1500) say('Perfecto. No te muevas.');
+              else { captureLive(H); return; }
+            }
+          }
+          raf = requestAnimationFrame(loop);
+        };
+        raf = requestAnimationFrame(loop);
+      } catch (err) { status(el, 'No se ha podido usar la cámara: ' + esc(err.message), 'warn'); stopLive(); }
+    };
+    const drawLive = r => {
+      ov.width = video.clientWidth; ov.height = video.clientHeight;
+      const g = ov.getContext('2d'); g.clearRect(0, 0, ov.width, ov.height);
+      if (live.lastScreen) {
+        const k = ov.width / video.videoWidth, b = live.lastScreen;
+        g.strokeStyle = '#3b82f6'; g.lineWidth = 3; g.strokeRect(b.originX * k, b.originY * k, b.width * k, b.height * k);
+      }
+      g.fillStyle = r.ready ? 'rgba(22,163,74,.25)' : 'rgba(0,0,0,0)'; g.fillRect(0, 0, ov.width, ov.height);
+    };
+    const captureLive = async H => {
+      const c = document.createElement('canvas');
+      c.width = video.videoWidth; c.height = video.videoHeight;
+      c.getContext('2d').drawImage(video, 0, 0);
+      say('Listo. Ya puedes coger el móvil.');
+      stopLive();
+      const im = new Image(); im.src = c.toDataURL('image/jpeg', 0.92); await im.decode();
+      await analyze(im, H);
+    };
+    const analyze = async (image, H) => {
+      img = image;
       s = Math.min(1, 1600 / img.naturalWidth);
       cv.width = img.naturalWidth * s; cv.height = img.naturalHeight * s; cv.hidden = false;
       res = null; meas = null; draw();
@@ -388,10 +476,27 @@ const WIDGETS = {
       try {
         res = await V.analyzePosture(img);
         if (!res.ok) { status(el, res.error, 'warn'); return; }
-        let box = null;
-        try { box = await V.findScreen(img); } catch (err) { console.warn(err); }
+        let box = null, sc = null;
+        try { sc = await V.scene(img); box = sc.screenBox; } catch (err) { console.warn(err); }
+        if (sc) {
+          state.m.scene = { monitor: sc.monitor, portatil: sc.portatil, kbExterno: sc.kbExterno, raton: sc.raton, silla: sc.silla, objetos: [...new Set(sc.objs.map(o => o.es))] };
+          if (sc.kbExterno === true) state.a.pa_teclado_ext = 'si';
+          if (sc.raton) state.a.pa_raton_ext = 'si';
+          save();
+        }
         meas = V.bodyMeasures(res, H, box);
         if (meas.ok) { meas.screenBox = box; if (meas.top) { res.top = meas.top; res.gazeTop = meas.gazeTop; } }
+        // Brillo de la mesa: se analiza la franja de la mesa entre la pantalla y las manos
+        if (meas.ok && box) {
+          const W0 = img.naturalWidth, H0 = img.naturalHeight, P = res.points;
+          const x0 = Math.min(P.wr.x, box.originX + box.width / 2), x1 = Math.max(P.wr.x, box.originX + box.width / 2);
+          const y0 = box.originY + box.height * 0.85, y1 = P.wr.y + 6 * meas.pxPerCm;
+          if (x1 - x0 > 20 && y1 - y0 > 10) {
+            const gc = document.createElement('canvas');
+            const gr = V.analyzeGlare(img, gc, 'mesa', { x: x0 / W0, y: y0 / H0, w: (x1 - x0) / W0, h: (y1 - y0) / H0 });
+            state.m.glareDesk = { fraction: gr.fraction, glare: gr.glare, source: 'foto lateral' };
+          }
+        }
         draw(); show(); commit();
         if (!box) { waitingTop = true; status(el, 'No he encontrado la pantalla en la foto. <b>Toca el borde superior de la pantalla</b>.', 'info'); }
         else status(el, '✅ Foto analizada. Si el recuadro azul no es la pantalla, repite la foto.', 'ok');
@@ -510,7 +615,7 @@ function median(a) { const s = [...a].sort((x, y) => x - y); return s[Math.floor
 // ---------------- Informe ----------------
 function renderReport() {
   const items = evaluate(state.a, state.m);
-  const v = verdict(items);
+  const v = verdict(items, state.a);
   const list = companyList(items);
   const byBlock = {};
   items.forEach(i => (byBlock[i.bloque] ||= []).push(i));
@@ -548,6 +653,7 @@ function renderReport() {
         ${meas.glareDesk ? `<li>Brillos en la mesa: ${(meas.glareDesk.fraction * 100).toFixed(1)} % de la superficie</li>` : ''}
         ${meas.glareScreen ? `<li>Reflejos en la pantalla: ${(meas.glareScreen.fraction * 100).toFixed(1)} %</li>` : ''}
         ${meas.objects ? `<li>Elementos reconocidos en la foto: ${meas.objects.join(', ')}</li>` : ''}
+        ${meas.scene ? `<li>Elementos reconocidos con la cámara: ${esc(meas.scene.objetos.join(', '))}</li>` : ''}
       </ul>
     </section>
 
@@ -570,7 +676,7 @@ function bindReport() {
   $('#reset').onclick = () => { if (confirmReset()) { localStorage.removeItem(KEY); Object.assign(state, { step: 0, a: {}, m: {} }); confirmed = new Set(); render(); } };
   $('#export').onclick = () => {
     const { h_zonas, h_impide, h_visual, ...noHealth } = state.a;
-    const data = { generado: new Date().toISOString(), respuestas: noHealth, mediciones: state.m, hallazgos: evaluate(state.a, state.m), veredicto: verdict(evaluate(state.a, state.m)).label };
+    const data = { generado: new Date().toISOString(), respuestas: noHealth, mediciones: state.m, hallazgos: evaluate(state.a, state.m), veredicto: verdict(evaluate(state.a, state.m), state.a).label };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a'); link.href = url; link.download = 'evaluacion-teletrabajo.json'; link.click();
@@ -590,7 +696,7 @@ function loadDemo() {
   state.a = {
     consent: true, p_tarea: 'oficina', p_horas: 7, p_pct: 'mas30', p_equipo: 'portatil', p_visita: 'no',
     e_tipo: 'dormitorio', e_exclusivo: 'no', e_puerta: 'si', e_superficie: 11, e_espacio_silla: 'si', e_orden: 'si', e_ventana: 'detras', e_cortinas: 'si',
-    u_estatura: 172, m_altura: 74, m_cabe: 'no', m_piernas: 'si', m_espacio_teclado: 'si', m_mate: 'brillante',
+    u_estatura: 172, m_altura: 74, m_cabe: 'no', m_piernas: 'si', m_espacio_teclado: 'si',
     s_altura_reg: 'no', s_respaldo_reg: 'no', s_lumbar: 'no', s_ruedas: 'no', s_reposabrazos: 'no', s_transpirable: 'si', s_asiento_alt: 46, s_pies: 'si',
     pa_orientable: 'si', pa_brillo: 'si', pa_estable: 'si', pa_teclado_ext: 'no', pa_raton_ext: 'si', pa_soporte: 'no', pa_dist: 52,
     i_lux_m: 620, i_lux_t: 310, i_natural: 'si', i_artificial: 'si', i_flexo: 'no', i_deslumbra: 'no',

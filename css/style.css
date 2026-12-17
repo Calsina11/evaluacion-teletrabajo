@@ -81,3 +81,7 @@ footer{text-align:center;font-size:12px;color:var(--mut);padding:20px}
 @media print{.top,.no-print,footer,#toast{display:none!important}body{background:#fff}.verdict{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 details.q.auto summary{color:var(--ink);font-weight:600}details.q.auto summary b{color:var(--blue)}
 [hidden]{display:none!important}
+.live .cam{position:relative}.live canvas.overlay{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+ul.checks{list-style:none;padding:0;margin:8px 0;font-size:15px}ul.checks li.no{color:#b45309}
+.say{font-weight:700;font-size:18px;color:var(--blue);min-height:1.5em}
+.verdict.incompleto{background:#64748b}
