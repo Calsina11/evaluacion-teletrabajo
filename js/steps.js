@@ -5,56 +5,35 @@ const YN = 'yesno';
 
 export const STEPS = [
   {
-    id: 'inicio', title: 'Antes de empezar',
+    id: 'inicio', title: 'Qué vas a hacer',
     html: `
-      <p>Esta herramienta recoge información sobre tu puesto de teletrabajo para que el servicio de prevención pueda evaluarlo <b>sin ir a tu casa</b> (art. 16 de la Ley 10/2021).</p>
-      <ul>
-        <li>Tardarás unos <b>10 minutos</b>: un recorrido con la cámara del móvil de un minuto y unas preguntas sobre ti y tu jornada.</li>
-        <li>Solo necesitas <b>un folio A4 blanco</b>. Puedes parar y seguir después con tu código.</li>
-        <li>Hazlo a tu <b>hora habitual de trabajo</b> y en el sitio donde trabajas.</li>
-      </ul>
-      <div class="box priv"><b>Tu privacidad.</b> Las fotos, el audio y el vídeo se analizan en tu propio móvil y no se envían a ningún sitio. A la empresa solo le llega el resultado (apto, apto con mejoras o no apto) y el material que necesitas. Las preguntas de salud solo las ve el servicio de vigilancia de la salud.</div>
+      <p>Vamos a revisar tu puesto de teletrabajo <b>sin que nadie tenga que ir a tu casa</b>. Son unos <b>10 minutos</b> en tres partes:</p>
+      <ol class="plan">
+        <li><b>Prepárate</b> (1 min). Coge el móvil y <b>un folio A4 blanco</b>. Ponte en el sitio donde trabajas, a tu hora habitual, con las luces y persianas como las tienes siempre. Deja el ordenador encendido.</li>
+        <li><b>Recorrido con la cámara</b> (1–2 min). Una voz te irá guiando en 4 tomas. No hace falta pulsar nada: cada toma se hace sola cuando la imagen es buena. Si una no sale, puedes saltarla.</li>
+        <li><b>Unas preguntas cortas</b> (5 min) sobre cómo te encuentras en tu puesto y en tu jornada.</li>
+      </ol>
+      <h3>Las 4 tomas</h3>
+      <div class="tomas-ej">
+        ${figure('toma-arriba', '1. La mesa desde arriba. Folio apaisado pegado al borde de la mesa, delante del teclado. Ponte de pie detrás de la silla y enfoca hacia abajo.')}
+        ${figure('toma-vista', '2. Desde tu silla. Siéntate como trabajas, sujeta el móvil a la altura de los ojos y apunta al borde de arriba de la pantalla.')}
+        ${figure('toma-altura', '3. La altura de la mesa. Pon el folio de pie contra una pata de la mesa, tocando el suelo, y enfoca de lado para que se vea el tablero.')}
+        ${figure('toma-silla', '4. La silla. Apártala un poco y enfócala entera de lado, con las ruedas o patas.')}
+      </div>
+      <div class="box"><b>Para que salga bien:</b> buena luz, el folio sin sombras ni nada encima, el móvil quieto un segundo en cada toma y silencio mientras grabas (también medimos el ruido).</div>
+      <div class="box priv"><b>Tu privacidad.</b> Las imágenes y el sonido se analizan en tu propio móvil y no se guardan ni se envían. A la empresa solo le llega el resultado (apto, apto con mejoras o no apto) y el material que necesitas. Las preguntas de salud solo las ve el servicio de vigilancia de la salud.</div>
       <p class="demo">Prototipo de demostración para un Trabajo de Fin de Grado. No guarda nada en ningún servidor.</p>`,
     questions: [
-      { id: 'consent', type: 'check', label: 'He leído la información y quiero continuar', required: true }
+      { id: 'consent', type: 'check', label: 'Lo he entendido y quiero empezar', required: true }
     ]
   },
   {
-    id: 'puesto', title: 'Tu puesto', why: 'Sirve para saber cuánto tiempo pasas delante de la pantalla y con qué equipo.',
-    questions: [
-      { id: 'p_tarea', type: 'radio', label: '¿Qué tipo de trabajo haces?', options: [['oficina', 'Administrativo / oficina'], ['tecnico', 'Programación, diseño o análisis'], ['llamadas', 'Atención telefónica o videollamadas'], ['otro', 'Otro']] },
-      { id: 'p_horas', type: 'number', label: 'Horas al día delante de la pantalla', unit: 'h', min: 0, max: 14, ref: 'RD 488/1997' },
-      { id: 'p_pct', type: 'radio', label: '¿Qué parte de tu jornada teletrabajas?', options: [['menos30', 'Menos del 30 %'], ['mas30', 'Entre el 30 % y el 100 %']], ref: 'Ley 10/2021, art. 1' },
-      { id: 'p_equipo', type: 'radio', label: '¿Con qué equipo trabajas?', options: [['portatil', 'Solo portátil'], ['portatil_monitor', 'Portátil con monitor externo'], ['sobremesa', 'Ordenador de sobremesa']] },
-      { id: 'p_visita', type: YN, label: 'Si hiciera falta, ¿autorizarías una visita del técnico de prevención?', ref: 'Ley 10/2021, art. 16.2' }
-    ]
-  },
-  {
-    id: 'espacio', title: 'El espacio', why: 'Conocer el lugar de la casa donde trabajas y cómo está colocado.',
-    html: `<p>Para la pregunta de la ventana, imagínate sentado en tu sitio mirando la pantalla.</p>`,
-    questions: [
-      { id: 'e_tipo', type: 'radio', label: '¿En qué estancia trabajas?', options: [['despacho', 'Despacho o habitación solo para trabajar'], ['dormitorio', 'Dormitorio'], ['salon', 'Salón o comedor'], ['cocina', 'Cocina'], ['otro', 'Otra']] },
-      { id: 'e_exclusivo', type: YN, label: 'Durante tu jornada, ¿esa zona es solo para trabajar?', ref: 'INSST, orientaciones teletrabajo' },
-      { id: 'e_puerta', type: YN, label: '¿Tiene una puerta que puedas cerrar?' },
-      { id: 'e_superficie', type: 'number', label: 'Superficie aproximada de la estancia', unit: 'm²', min: 1, max: 100, optional: true },
-      { id: 'e_espacio_silla', type: YN, label: '¿Puedes mover la silla hacia atrás y levantarte sin chocar con nada?', ref: 'RD 486/1997, anexo I' },
-      { id: 'e_orden', type: YN, label: '¿La zona está ordenada y sin cables por el suelo donde pisas?', ref: 'RD 486/1997, anexo I' },
-      { id: 'e_ventana', type: 'imgchoice', label: '¿Dónde queda la ventana cuando miras la pantalla?', ref: 'RD 488/1997, anexo 2.c', options: [['lateral', 'A un lado', 'ventana-lateral'], ['delante', 'Delante, detrás de la pantalla', 'ventana-delante'], ['detras', 'Detrás de mí', 'ventana-detras'], ['ninguna', 'No hay ventana', 'ventana-ninguna']] },
-      { id: 'e_cortinas', type: YN, label: '¿La ventana tiene persiana o cortina que puedas regular?', ref: 'RD 488/1997, anexo 2.c', showIf: a => a.e_ventana && a.e_ventana !== 'ninguna' }
-    ]
-  },
-  {
-    id: 'recorrido', title: 'Recorrido con la cámara', why: 'En un minuto la cámara mide tu puesto: mesa, teclado, pantalla, silla, luz y ruido. No se guarda ninguna imagen.',
+    id: 'recorrido', title: 'Recorrido con la cámara', why: 'Sigue las indicaciones de la voz. Al terminar verás lo que se ha detectado.',
     questions: [],
     widgets: ['recorrido']
   },
   {
-    id: 'postura', title: 'Extra: tu postura (opcional)', why: 'Si alguien te puede ayudar o puedes apoyar el móvil a tu lado, analizamos también tu postura al trabajar.',
-    questions: [],
-    widgets: ['posture']
-  },
-  {
-    id: 'revisar', title: 'Revisa lo detectado', why: 'Esto es lo que ha detectado la cámara. Solo tienes que tocar algo si no es correcto o no se ha podido detectar.',
+    id: 'revisar', title: 'Revisa lo detectado', why: 'Esto es lo que ha medido la cámara. Toca algo solo si no es correcto o no se ha podido detectar.',
     questions: [
       { id: 'm_altura', type: 'number', label: 'Altura de la mesa', unit: 'cm', min: 40, max: 120, auto: true, ref: 'Recomendado 70–75 cm' },
       { id: 's_asiento_alt', type: 'number', label: 'Altura del asiento', unit: 'cm', min: 20, max: 80, auto: true, ref: 'Regulable entre 35 y 50 cm' },
@@ -76,59 +55,38 @@ export const STEPS = [
     ]
   },
   {
-    id: 'iluminacion', title: 'Luz y comodidad', why: 'Cómo notas la luz y tu puesto en el día a día.',
+    id: 'tu_puesto', title: 'Tu puesto y tu jornada', why: 'Unas preguntas cortas para completar lo que no se ve en la cámara.',
     questions: [
-      { id: 'i_natural', type: YN, label: '¿Entra luz natural en la estancia?' },
-      { id: 'i_artificial', type: YN, label: '¿Hay una luz general en el techo que ilumine toda la estancia?' },
-      { id: 'i_flexo', type: YN, label: '¿Tienes una lámpara de mesa para leer documentos?' },
-      { id: 'i_deslumbra', type: YN, label: '¿Te molesta alguna luz o ventana mientras trabajas?', invert: true, ref: 'RD 488/1997, anexo 2.b' },
-      { id: 'pa_estable', type: YN, label: '¿La imagen de la pantalla se ve estable, sin parpadeos?', ref: 'RD 488/1997, anexo 1.b' },
-      { id: 'm_cabe', type: YN, label: '¿Te caben sobre la mesa todas tus cosas de trabajo sin que estén amontonadas?', ref: 'RD 488/1997, anexo 1.d' },
-      { id: 'm_piernas', type: YN, label: '¿Puedes mover las piernas debajo de la mesa sin chocar?', ref: 'RD 488/1997, anexo 1.d' },
-      { id: 's_pies', type: YN, label: 'Sentado como trabajas, ¿tienes los pies apoyados en el suelo?', ref: 'RD 488/1997, anexo 1.e' }
-    ]
-  },
-  {
-    id: 'ruido', title: 'Ruido', why: 'Cómo te afecta el ruido mientras trabajas.',
-    questions: [
-      { id: 'r_fuentes', type: 'multi', label: '¿De dónde viene el ruido que notas? (puedes marcar varias)', options: [['trafico', 'Tráfico'], ['vecinos', 'Vecinos'], ['convivientes', 'Personas de casa'], ['obras', 'Obras'], ['equipos', 'Aparatos (lavadora, aire...)'], ['ninguna', 'No hay ruido destacable']] },
-      { id: 'r_molesta', type: 'scale', label: '¿Cuánto te molesta el ruido para concentrarte?', min: 1, max: 5, labels: ['Nada', 'Muchísimo'] },
-      { id: 'r_llamadas', type: YN, label: '¿El ruido te impide hacer llamadas o videollamadas con normalidad?', invert: true }
-    ]
-  },
-  {
-    id: 'termico', title: 'Temperatura', why: 'Cómo notas la temperatura de la estancia.',
-    questions: [
-      { id: 't_temp', type: 'number', label: 'Si tienes termómetro o termostato, ¿qué temperatura marca ahora?', unit: '°C', min: 0, max: 45, optional: true, ref: 'RD 486/1997, anexo III' },
-      { id: 't_hum', type: 'number', label: 'Humedad relativa (si la sabes)', unit: '%', min: 5, max: 100, optional: true, ref: '30–70 %' },
-      { id: 't_calef', type: YN, label: '¿La estancia tiene calefacción?' },
-      { id: 't_aire', type: YN, label: '¿Tiene aire acondicionado o ventilador?' },
-      { id: 't_ventila', type: YN, label: '¿Puedes ventilar abriendo una ventana?' },
-      { id: 't_inv', type: 'radio', label: 'En invierno, en esa estancia estás...', options: [['frio', 'Con frío'], ['bien', 'Bien'], ['calor', 'Con calor']] },
-      { id: 't_ver', type: 'radio', label: 'En verano, en esa estancia estás...', options: [['frio', 'Con frío'], ['bien', 'Bien'], ['calor', 'Con calor']] }
-    ]
-  },
-  {
-    id: 'seguridad', title: 'Seguridad del espacio', why: 'Conocer el estado de la instalación y de los pasos.',
-    questions: [
-      { id: 'sg_enchufes', type: YN, label: '¿Hay enchufes suficientes cerca, sin regletas conectadas unas a otras?', ref: 'RD 842/2002 (REBT)' },
-      { id: 'sg_instal', type: YN, label: '¿La instalación está en buen estado (sin cables pelados, enchufes sueltos o chispazos)?', ref: 'RD 842/2002 (REBT)' },
-      { id: 'sg_paso', type: YN, label: '¿El camino hasta la salida de la vivienda está libre?', ref: 'Ley 31/1995, art. 20' },
-      { id: 'sg_luz_paso', type: YN, label: '¿Pasillos y escaleras están bien iluminados?', ref: 'RD 486/1997, anexo IV' },
-      { id: 'sg_detector', type: YN, label: '¿Tienes detector de humo en casa?', optional: true }
-    ]
-  },
-  {
-    id: 'organizacion', title: 'Organización del trabajo', why: 'Conocer cómo se organiza tu jornada en casa.',
-    questions: [
+      { id: 'p_horas', type: 'number', label: '¿Cuántas horas al día pasas delante de la pantalla?', unit: 'h', min: 0, max: 14, ref: 'RD 488/1997' },
+      { id: 'p_pct', type: 'radio', label: '¿Qué parte de tu jornada teletrabajas?', options: [['menos30', 'Menos del 30 %'], ['mas30', 'Entre el 30 % y el 100 %']], ref: 'Ley 10/2021, art. 1' },
+      { id: 'p_equipo', type: 'radio', label: '¿Con qué equipo trabajas?', options: [['portatil', 'Solo portátil'], ['portatil_monitor', 'Portátil con monitor externo'], ['sobremesa', 'Ordenador de sobremesa']] },
+      { id: 'e_tipo', type: 'radio', label: '¿En qué estancia trabajas?', options: [['despacho', 'Despacho o habitación solo para trabajar'], ['dormitorio', 'Dormitorio'], ['salon', 'Salón o comedor'], ['cocina', 'Cocina'], ['otro', 'Otra']] },
+      { id: 'e_exclusivo', type: YN, label: 'Durante tu jornada, ¿esa zona es solo para trabajar?', ref: 'INSST, orientaciones teletrabajo' },
+      { id: 'e_ventana', type: 'imgchoice', label: '¿Dónde queda la ventana cuando miras la pantalla?', ref: 'RD 488/1997, anexo 2.c', options: [['lateral', 'A un lado', 'ventana-lateral'], ['delante', 'Delante, detrás de la pantalla', 'ventana-delante'], ['detras', 'Detrás de mí', 'ventana-detras'], ['ninguna', 'No hay ventana', 'ventana-ninguna']] },
       { id: 'o_cargo', type: 'radio', label: 'Durante tu jornada, ¿hay en casa personas a tu cargo?', options: [['no', 'No'], ['menores', 'Menores'], ['dependientes', 'Personas mayores o dependientes'], ['ambos', 'Ambos']], ref: 'Ley 10/2021 (conciliación)' },
       { id: 'o_cargo_horario', type: YN, label: '¿Tienes que atenderlas mientras trabajas?', invert: true, showIf: a => a.o_cargo && a.o_cargo !== 'no' },
       { id: 'o_interrup', type: 'radio', label: '¿Con qué frecuencia te interrumpen mientras trabajas?', options: [['nunca', 'Casi nunca'], ['alguna', 'Alguna vez al día'], ['frecuentes', 'Muchas veces al día'], ['continuas', 'Continuamente']] },
       { id: 'o_pausas', type: YN, label: '¿Haces pausas a lo largo de la jornada?', ref: 'RD 488/1997, art. 3.4' },
       { id: 'o_desconexion', type: YN, label: '¿Puedes desconectar al acabar la jornada, sin mensajes ni llamadas?', ref: 'Ley 10/2021, art. 18; LOPDGDD, art. 88' },
-      { id: 'o_aislamiento', type: 'scale', label: '¿Te sientes aislado de tu equipo?', min: 1, max: 5, labels: ['Nada', 'Mucho'] },
       { id: 'o_dp1', type: 'scale', label: 'Cuando estás trabajando, ¿piensas en las tareas de casa o familiares?', min: 1, max: 5, labels: ['Nunca', 'Siempre'], ref: 'Dimensión "doble presencia" (CoPsoQ-istas21)' },
-      { id: 'o_dp2', type: 'scale', label: '¿Hay momentos en que necesitarías estar en casa y en el trabajo a la vez?', min: 1, max: 5, labels: ['Nunca', 'Siempre'], ref: 'Dimensión "doble presencia" (CoPsoQ-istas21)' }
+      { id: 'p_visita', type: YN, label: 'Si hiciera falta, ¿autorizarías una visita del técnico de prevención?', ref: 'Ley 10/2021, art. 16.2' }
+    ]
+  },
+  {
+    id: 'como_notas', title: 'Cómo lo notas', why: 'Lo que la cámara y el micrófono no pueden saber: cómo lo vives tú.',
+    questions: [
+      { id: 'i_deslumbra', type: YN, label: '¿Te molesta alguna luz o ventana mientras trabajas?', invert: true, ref: 'RD 488/1997, anexo 2.b' },
+      { id: 'i_flexo', type: YN, label: '¿Tienes una lámpara de mesa para leer documentos?' },
+      { id: 'pa_estable', type: YN, label: '¿La imagen de la pantalla se ve estable, sin parpadeos?', ref: 'RD 488/1997, anexo 1.b' },
+      { id: 'm_piernas', type: YN, label: '¿Puedes mover las piernas debajo de la mesa sin chocar?', ref: 'RD 488/1997, anexo 1.d' },
+      { id: 's_pies', type: YN, label: 'Sentado como trabajas, ¿tienes los pies apoyados en el suelo?', ref: 'RD 488/1997, anexo 1.e' },
+      { id: 'e_espacio_silla', type: YN, label: '¿Puedes echar la silla atrás y levantarte sin chocar con nada?', ref: 'RD 486/1997, anexo I' },
+      { id: 'r_molesta', type: 'scale', label: '¿Cuánto te molesta el ruido para concentrarte?', min: 1, max: 5, labels: ['Nada', 'Muchísimo'] },
+      { id: 'r_llamadas', type: YN, label: '¿El ruido te impide hacer llamadas o videollamadas con normalidad?', invert: true },
+      { id: 't_inv', type: 'radio', label: 'En invierno, en esa estancia estás...', options: [['frio', 'Con frío'], ['bien', 'Bien'], ['calor', 'Con calor']] },
+      { id: 't_ver', type: 'radio', label: 'En verano, en esa estancia estás...', options: [['frio', 'Con frío'], ['bien', 'Bien'], ['calor', 'Con calor']] },
+      { id: 't_ventila', type: YN, label: '¿Puedes ventilar abriendo una ventana?' },
+      { id: 'sg_instal', type: YN, label: '¿Los enchufes y cables de tu zona están en buen estado y sin regletas encadenadas?', ref: 'RD 842/2002 (REBT)' }
     ]
   },
   {

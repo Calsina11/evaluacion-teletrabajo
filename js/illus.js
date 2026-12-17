@@ -163,6 +163,39 @@ export const ILLUS = {
     <text x="20" y="40" font-size="12" fill="#334155">Móvil boca arriba junto al teclado</text>
     <text x="20" y="56" font-size="12" fill="#334155">No lo toques durante la medición</text>`),
 
+  // Las 4 tomas del recorrido (para la explicación inicial)
+  'toma-arriba': wrap(`
+    <polygon points="30,150 210,150 185,70 55,70" fill="${C.desk}" opacity=".85"/>
+    <rect x="95" y="74" width="50" height="14" fill="${C.screen}"/>
+    <polygon points="80,118 160,118 162,104 78,104" fill="#334155"/>
+    <polygon points="84,148 156,148 154,124 86,124" fill="${C.paper}" stroke="#64748b"/>
+    <text x="120" y="140" font-size="10" text-anchor="middle" fill="#334155">folio A4</text>
+    <rect x="104" y="8" width="32" height="50" rx="5" fill="#0f172a"/><rect x="108" y="13" width="24" height="38" fill="#38bdf8"/>
+    <path d="M120 58 L120 66" stroke="#64748b" stroke-dasharray="3 3"/>
+    <text x="8" y="30" font-size="11" fill="#334155">de pie, desde arriba</text>`),
+  'toma-vista': wrap(`
+    ${seated({})}
+    <rect x="84" y="28" width="8" height="18" rx="2" fill="#0f172a" transform="rotate(-8 88 37)"/>
+    <text x="10" y="20" font-size="11" fill="#334155">sentado, móvil a la altura de los ojos</text>`),
+  'toma-altura': wrap(`
+    <line x1="0" y1="141" x2="240" y2="141" stroke="#94a3b8" stroke-width="2"/>
+    <rect x="40" y="62" width="160" height="6" fill="${C.desk}"/>
+    <line x1="60" y1="68" x2="60" y2="141" stroke="${C.desk}" stroke-width="6"/>
+    <line x1="184" y1="68" x2="184" y2="141" stroke="${C.desk}" stroke-width="6"/>
+    <rect x="64" y="99" width="30" height="42" fill="${C.paper}" stroke="#64748b"/>
+    <text x="100" y="128" font-size="10" fill="#334155">folio de pie, tocando el suelo</text>
+    <text x="100" y="90" font-size="10" fill="#334155">que se vea el tablero</text>`),
+  'toma-silla': wrap(`
+    <line x1="0" y1="141" x2="240" y2="141" stroke="#94a3b8" stroke-width="2"/>
+    <rect x="70" y="86" width="70" height="8" fill="#475569"/>
+    <line x1="76" y1="86" x2="70" y2="26" stroke="#475569" stroke-width="7"/>
+    <line x1="105" y1="94" x2="105" y2="128" stroke="#475569" stroke-width="5"/>
+    <path d="M80 136 L105 128 L130 136" stroke="#475569" stroke-width="4" fill="none"/>
+    <circle cx="80" cy="137" r="3" fill="#1f2937"/><circle cx="130" cy="137" r="3" fill="#1f2937"/><circle cx="105" cy="138" r="3" fill="#1f2937"/>
+    <rect x="190" y="70" width="18" height="30" rx="3" fill="#0f172a"/>
+    <path d="M190 85 L145 85" stroke="#64748b" stroke-dasharray="3 3"/>
+    <text x="234" y="40" font-size="11" text-anchor="end" fill="#334155">silla entera, de lado</text>`),
+
   'webcam': wrap(`
     <rect x="40" y="20" width="110" height="70" rx="4" fill="${C.screen}"/>
     <circle cx="95" cy="25" r="3" fill="#22c55e"/>

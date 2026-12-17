@@ -94,3 +94,8 @@ button.link.light{color:#fff;font-size:12px}
 .prep{background:#f1f5f9;border-radius:8px;padding:8px 10px}
 .cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:56px;color:#facc15;font-weight:300;text-shadow:0 0 4px #000;pointer-events:none}
 .home h3{margin-top:0}
+.plan{padding-left:20px}.plan li{margin-bottom:8px}
+.tomas-ej{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tomas-ej figure.ej figcaption{text-align:left;font-size:12.5px}
+@media (max-width:360px){.tomas-ej{grid-template-columns:1fr}}
+.prep{display:flex;gap:10px;align-items:center}.prep-fig{flex:0 0 38%}.prep-fig figure.ej{margin:0}.prep-fig svg{max-height:90px!important}

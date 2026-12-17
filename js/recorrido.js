@@ -5,6 +5,9 @@ import * as V from './vision.js';
 import * as Noise from './noise.js';
 import * as Light from './light.js';
 import { preloadClip, classify } from './clip.js';
+import { figure } from './illus.js';
+
+const FIG = { arriba: 'toma-arriba', silla_vista: 'toma-vista', altura: 'toma-altura', silla: 'toma-silla' };
 
 const TOMAS = [
   {
@@ -42,7 +45,7 @@ export function recorrido(el, ctx) {
     </div>
     <div class="live" hidden>
       <div class="toma-head"><span class="paso"></span><b class="titulo"></b></div>
-      <p class="prep"></p>
+      <div class="prep"></div>
       <div class="cam"><video playsinline muted></video><canvas class="overlay"></canvas><div class="cross" hidden>+</div></div>
       <ul class="checks"></ul><p class="say"></p>
       <div class="row-btns"><button type="button" class="sec small" id="rskip">Saltar esta toma</button><button type="button" class="sec small" id="rvoice">🔊 Voz: sí</button><button type="button" class="sec small" id="rstop">Parar</button></div>
@@ -124,7 +127,7 @@ export function recorrido(el, ctx) {
     const t = TOMAS[idx];
     $('.paso').textContent = `Toma ${idx + 1} de ${TOMAS.length} · `;
     $('.titulo').textContent = t.titulo;
-    $('.prep').innerHTML = t.prep;
+    $('.prep').innerHTML = `<span class="prep-fig">${figure(FIG[t.id])}</span><span>${t.prep}</span>`;
     $('.cross').hidden = t.id !== 'silla_vista';
     lastSaid = ''; lastSayT = 0; say(t.voz);
     running = true;
