@@ -45,37 +45,74 @@ function closeEval() {
   if (e[current]) { e[current].cerrada = new Date().toISOString(); writeEvals(e); }
 }
 function isClosed() { const e = allEvals(); return !!(current && e[current] && e[current].cerrada); }
-function leave() { current = null; sessionStorage.removeItem('tt-actual'); Object.assign(state, { step: 0, a: {}, m: {} }); renderHome(); }
+function leave() { document.body.classList.add('en-inicio'); current = null; sessionStorage.removeItem('tt-actual'); Object.assign(state, { step: 0, a: {}, m: {} }); renderHome(); }
+
+// ---------- Pantalla de inicio ----------
+const BASE_URL = location.origin + location.pathname;
+const esOrdenador = () => matchMedia('(pointer: fine)').matches && innerWidth >= 820;
+const DEMO_KEY = 'tt-demo';
+const demoOn = () => localStorage.getItem(DEMO_KEY) !== '0'; // en el prototipo, activado por defecto
+function qrSvg(url, cell = 4) {
+  try { const q = window.qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag(cell, 8, 'Código QR', ''); }
+  catch { return ''; }
+}
+function crearEval(code = newCode()) {
+  const e = allEvals();
+  if (!e[code]) { e[code] = { creada: new Date().toISOString(), data: { step: 0, a: { demo_img: demoOn() }, m: {} } }; writeEvals(e); }
+  openEval(code); confirmed = new Set();
+  return code;
+}
 
 function renderHome(msg = '') {
   cleanup.forEach(f => { try { f(); } catch { } }); cleanup = [];
   $('#progress-bar').style.width = '0';
   $('#progress-label').textContent = '';
+  document.body.classList.add('en-inicio');
+  const pc = esOrdenador();
   $('#main').innerHTML = `
-    <h2>Evaluación del puesto de teletrabajo</h2>
-    <p>Recoge la información de tu puesto en unos 10 minutos, sin que nadie tenga que ir a tu casa.</p>
-    <section class="widget home">
-      <h3>Empezar una evaluación nueva</h3>
-      <p>Te daremos un código. Con él podrás salir y continuar más tarde donde lo dejaste.</p>
-      <button type="button" id="hnew">Crear evaluación nueva</button>
+    <section class="hero">
+      <div class="hero-txt">
+        <p class="kicker">Prevención de riesgos laborales · Teletrabajo</p>
+        <h1>Evalúa tu puesto de teletrabajo con el móvil</h1>
+        <p class="lead">En unos 10 minutos, la cámara mide tu mesa, pantalla, silla, luz y ruido, y te hace unas preguntas. El servicio de prevención recibe un informe sin tener que ir a tu casa.</p>
+        <ul class="pasos3">
+          <li><span>1</span><div><b>Prepárate</b><small>Móvil y un folio A4</small></div></li>
+          <li><span>2</span><div><b>Recorrido guiado</b><small>Cámara y voz, 5 tomas</small></div></li>
+          <li><span>3</span><div><b>Preguntas cortas</b><small>Y ves tu informe</small></div></li>
+        </ul>
+        <div class="sellos"><span>🔒 Nada sale del móvil</span><span>⚖️ Ley 10/2021 · RD 488/1997</span><span>🧾 Método ROSA</span></div>
+      </div>
+      <div class="hero-card">
+        <h3>Empezar</h3>
+        <button type="button" id="hnew" class="grande">Crear evaluación nueva</button>
+        <p class="hint">Te daremos un código para poder salir y continuar después.</p>
+        <div class="sep"><span>o continúa una evaluación</span></div>
+        <div class="num"><input type="text" id="hcode" placeholder="ABC-123" autocomplete="off" autocapitalize="characters" aria-label="Código de evaluación"><button type="button" id="hgo" class="sec">Continuar</button></div>
+        <p class="warn">${esc(msg)}</p>
+        <p class="hint">Se continúa desde el mismo móvil y navegador donde se empezó.</p>
+      </div>
     </section>
-    <section class="widget home">
-      <h3>Continuar una evaluación</h3>
-      <div class="num"><input type="text" id="hcode" placeholder="ABC-123" autocomplete="off" autocapitalize="characters" style="width:160px;text-transform:uppercase"><button type="button" id="hgo">Continuar</button></div>
-      <p class="warn">${esc(msg)}</p>
-      <p class="hint">Las evaluaciones se guardan en este dispositivo. Para continuar, entra desde el mismo móvil y navegador.</p>
-    </section>`;
-  $('#hnew').onclick = () => {
-    const code = newCode();
-    const e = allEvals(); e[code] = { creada: new Date().toISOString(), data: { step: 0, a: {}, m: {} } }; writeEvals(e);
-    openEval(code); confirmed = new Set(); render(true);
-  };
+    <div class="home-grid">
+      ${pc ? `<section class="home-card qr-card">
+        <div>${qrSvg(BASE_URL)}</div>
+        <div><h3>📱 Hazlo desde el móvil</h3><p>Estás en un ordenador. La evaluación se hace con la cámara del móvil: escanea este código para abrir la web allí.</p></div>
+      </section>` : ''}
+      <section class="home-card demo-card">
+        <h3>🎓 Modo demostración (TFG)</h3>
+        <label class="switch"><input type="checkbox" id="hdemo" ${demoOn() ? 'checked' : ''}><span></span> Guardar imágenes con las medidas dibujadas para el informe</label>
+        <p class="hint">Solo en este dispositivo. En un uso real estaría desactivado: no se guardaría ninguna imagen.</p>
+        <button type="button" class="sec" id="hdemoej">Ver un informe de ejemplo</button>
+      </section>
+    </div>`;
+  $('#hnew').onclick = () => { const c = crearEval(); document.body.classList.remove('en-inicio'); render(true); };
   const go = () => {
     const code = $('#hcode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(.{3})(.{3})$/, '$1-$2');
-    if (openEval(code)) { confirmed = new Set(); render(); } else renderHome('No hay ninguna evaluación con ese código en este dispositivo.');
+    if (openEval(code)) { confirmed = new Set(); document.body.classList.remove('en-inicio'); render(); } else renderHome('No hay ninguna evaluación con ese código en este dispositivo.');
   };
   $('#hgo').onclick = go;
   $('#hcode').onkeydown = e => { if (e.key === 'Enter') go(); };
+  $('#hdemo').onchange = e => localStorage.setItem(DEMO_KEY, e.target.checked ? '1' : '0');
+  $('#hdemoej').onclick = () => { crearEval(); document.body.classList.remove('en-inicio'); loadDemo(); };
 }
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -98,7 +135,7 @@ function render(justCreated = false) {
   main.innerHTML = `
     <h2>${esc(step.title)}</h2>
     ${step.why ? `<p class="why"><b>Para qué sirve:</b> ${esc(step.why)}</p>` : ''}
-    ${justCreated ? `<div class="box code-box">Tu código es <b class="code">${current}</b>. Apúntalo: lo necesitarás para continuar si sales.</div>` : ''}
+    ${justCreated ? `<div class="box code-box">${esOrdenador() ? `<div class="qr-mini">${qrSvg(BASE_URL + '?c=' + current, 3)}</div>` : ''}<div>Tu código es <b class="code">${current}</b>. Apúntalo: lo necesitarás para continuar si sales.${esOrdenador() ? '<br><span class="small">Estás en un ordenador: <b>escanea el QR con el móvil</b> para hacer la evaluación allí con este mismo código.</span>' : ''}</div></div>` : ''}
     ${step.html || ''}
     <div class="widgets">${(step.widgets || []).map(w => `<section class="widget" id="w-${w}"></section>`).join('')}</div>
     <form id="qs">${step.questions.map(renderQ).join('')}</form>
@@ -106,7 +143,7 @@ function render(justCreated = false) {
       ${state.step > 0 ? '<button type="button" class="sec" id="prev">← Anterior</button>' : '<span></span>'}
       <button type="button" id="next">${state.step === STEPS.length - 2 ? 'Ver resultado' : 'Siguiente →'}</button>
     </nav>
-    ${state.step === 0 ? '<p class="demo-link"><button type="button" class="link" id="demo">Cargar un ejemplo ya relleno (para la demostración)</button></p>' : ''}`;
+`;
 
   bindQuestions(step);
   (step.widgets || []).forEach(w => WIDGETS[w]($(`#w-${w}`)));
@@ -993,6 +1030,11 @@ function loadDemo() {
 
 // ---------------- Inicio ----------------
 loadPhotos().then(() => {
+  const qp = new URLSearchParams(location.search).get('c');
+  if (qp && /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(qp.toUpperCase())) {
+    history.replaceState(null, '', location.pathname);
+    crearEval(qp.toUpperCase()); render(true); return;
+  }
   const c = sessionStorage.getItem('tt-actual');
   if (c && openEval(c)) render(); else renderHome();
 });

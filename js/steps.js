@@ -25,8 +25,7 @@ export const STEPS = [
       <div class="box priv"><b>Tu privacidad.</b> Las imágenes, el sonido y tu voz se analizan en tu propio móvil y no se guardan ni se envían: de lo que dices solo se guarda la respuesta (por ejemplo, «cuello, 6 de 10»). A la empresa solo le llega el resultado (apto, apto con mejoras o no apto) y el material que necesitas. Las preguntas de salud solo las ve el servicio de vigilancia de la salud.</div>
       <p class="demo">Prototipo de demostración para un Trabajo de Fin de Grado. No guarda nada en ningún servidor.</p>`,
     questions: [
-      { id: 'consent', type: 'check', label: 'Lo he entendido y quiero empezar', required: true },
-      { id: 'demo_img', type: 'check', label: 'Modo demostración: guardar algunas imágenes con las medidas dibujadas para el informe (solo en este móvil)' }
+      { id: 'consent', type: 'check', label: 'Lo he entendido y quiero empezar', required: true }
     ]
   },
   {

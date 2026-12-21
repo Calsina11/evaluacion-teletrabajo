@@ -172,7 +172,7 @@ export const ILLUS = {
     <text x="120" y="140" font-size="10" text-anchor="middle" fill="#334155">folio A4</text>
     <rect x="104" y="8" width="32" height="50" rx="5" fill="#0f172a"/><rect x="108" y="13" width="24" height="38" fill="#38bdf8"/>
     <path d="M120 58 L120 66" stroke="#64748b" stroke-dasharray="3 3"/>
-    <text x="8" y="30" font-size="11" fill="#334155">de pie, desde arriba</text>`),
+    <text x="98" y="30" font-size="11" text-anchor="end" fill="#334155">de pie, desde arriba</text>`),
   'toma-vista': wrap(`
     ${seated({})}
     <rect x="84" y="28" width="8" height="18" rx="2" fill="#0f172a" transform="rotate(-8 88 37)"/>
