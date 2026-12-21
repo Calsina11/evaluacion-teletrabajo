@@ -8,7 +8,7 @@ import { preloadClip, classify } from './clip.js';
 import { figure } from './illus.js';
 import { robustMean, averageProbs, median } from './robust.js';
 import { Dialogo, BLOQUES, dolorACampos } from './dialogo.js';
-import { setVoice } from './voz.js';
+import { setVoice, speak, desbloquearVoz } from './voz.js';
 import * as VT from './ventana.js';
 import * as AN from './anota.js';
 
@@ -69,6 +69,7 @@ export function recorrido(el, ctx) {
       <p>Necesitas <b>un folio o una libreta de tamaño A4</b>, mejor de color (si es un folio blanco, con el marco negro). Antes de empezar le harás una foto para que la cámara sepa qué buscar. Son 5 tomas con la cámara; cada una se guarda sola en cuanto la cámara ve todo lo que necesita, no hace falta estarse quieto. Mientras grabas te haremos algunas preguntas en voz alta: contesta hablando o tocando la respuesta.</p>
       <ol class="tomas">${TOMAS.map(t => `<li data-t="${t.id}"><b>${t.titulo}</b> <span class="ok-mark">${hecha(t.id) ? '✅' : (R[t.id] ? '⚠️ falta' : '')}</span></li>`).join('')}</ol>
       <button type="button" id="rstart">${Object.keys(R).length ? '🔁 Repetir el recorrido entero' : '🎥 Empezar el recorrido'}</button>
+      <p class="hint">🔊 Sube el volumen del móvil y quita el modo silencio: te iremos hablando. <button type="button" class="sec small" id="rprueba">Probar el sonido</button></p>
       <p class="hint">Si una toma tarda más de 30 segundos, pasamos a la siguiente y al final podrás repetirla o contestar unas preguntas.</p>
     </div>
     <div class="live" hidden>
@@ -103,11 +104,8 @@ export function recorrido(el, ctx) {
     const now = performance.now();
     if (!voice || !('speechSynthesis' in window) || hablando) return;
     if (!forzar && ((msg === lastSaid && now - lastSayT < 7000) || now - lastSayT < 2800)) return;
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(msg); u.lang = 'es-ES';
-    u.onstart = () => { speaking = true; if (noise) noise.paused = true; };
-    u.onend = () => { speaking = false; setTimeout(() => { if (noise && !speaking && !hablando) noise.paused = false; }, 400); };
-    speechSynthesis.speak(u);
+    speaking = true; if (noise) noise.paused = true;
+    speak(msg).then(() => { speaking = false; setTimeout(() => { if (noise && !speaking && !hablando) noise.paused = false; }, 400); });
     lastSaid = msg; lastSayT = now;
   };
   const onTilt = e => {
@@ -243,7 +241,8 @@ export function recorrido(el, ctx) {
       startToma();
     } catch (err) { stopAll(); status(el, 'No se ha podido usar la cámara: ' + esc(err.message), 'warn'); }
   }
-  $('#rstart').onclick = () => empezar(TOMAS.map((_, i) => i));
+  $('#rprueba').onclick = () => desbloquearVoz('Hola. Si me oyes bien, ya puedes empezar.');
+  $('#rstart').onclick = () => { desbloquearVoz(); empezar(TOMAS.map((_, i) => i)); };
 
   // Foto inicial del objeto de referencia (folio, libreta…): aprende qué tiene que buscar
   function referencia() {
@@ -815,7 +814,7 @@ export function recorrido(el, ctx) {
           <div class="row-btns"><button type="button" id="rrepite">🎥 Repetir con la cámara las que faltan</button><button type="button" class="sec" id="rmano">✍️ Contestar a mano</button></div></div>`
       : `<h4>✅ Recorrido completado</h4><p>Ya tenemos todas las medidas. Pulsa <b>Siguiente</b>.</p>`;
     if (fallo.length) {
-      $('#rrepite').onclick = () => empezar(fallo.map(([, i]) => i));
+      $('#rrepite').onclick = () => desbloquearVoz() || empezar(fallo.map(([, i]) => i));
       $('#rmano').onclick = () => { const b = document.querySelector('#next'); if (b) b.click(); };
     }
     save();

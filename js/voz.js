@@ -27,17 +27,34 @@ export async function transcribe(audio16k) {
 // ---------- Hablar ----------
 export let voiceOn = true;
 export function setVoice(v) { voiceOn = v; if (!v && 'speechSynthesis' in window) speechSynthesis.cancel(); }
-export function speak(text) {
+// Voz en español: las voces se cargan tarde en algunos navegadores
+let vozEs = null;
+function eligeVoz() {
+  const vs = speechSynthesis.getVoices();
+  vozEs = vs.find(v => /^es[-_]ES/i.test(v.lang)) || vs.find(v => /^es/i.test(v.lang)) || null;
+}
+if ('speechSynthesis' in window) { eligeVoz(); speechSynthesis.addEventListener?.('voiceschanged', eligeVoz); }
+
+// Desbloquea la voz: los móviles solo dejan hablar si la primera frase sale de un toque del usuario.
+// Hay que llamarla dentro del onclick, antes de cualquier await.
+export function desbloquearVoz(texto = 'Vamos allá.') {
+  if (!('speechSynthesis' in window)) return;
+  try { speechSynthesis.cancel(); speechSynthesis.resume(); const u = new SpeechSynthesisUtterance(texto); u.lang = 'es-ES'; if (vozEs) u.voice = vozEs; u.volume = 1; speechSynthesis.speak(u); } catch { }
+}
+
+export function speak(text, { onstart } = {}) {
   return new Promise(res => {
     if (!voiceOn || !('speechSynthesis' in window)) return res();
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text); u.lang = 'es-ES'; u.rate = 1.02;
-    const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith('es'));
-    if (v) u.voice = v;
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'es-ES'; u.rate = 1.02; u.volume = 1;
+    if (!vozEs) eligeVoz();
+    if (vozEs) u.voice = vozEs;
     let done = false; const fin = () => { if (!done) { done = true; res(); } };
-    u.onend = fin; u.onerror = fin;
-    setTimeout(fin, 600 + text.length * 90); // por si el navegador no avisa del final
-    speechSynthesis.speak(u);
+    u.onend = fin; u.onerror = fin; if (onstart) u.onstart = onstart;
+    setTimeout(fin, 1500 + text.length * 90); // por si el navegador no avisa del final
+    // en Chrome para Android, hablar justo después de cancel() a veces se pierde: se espera un instante
+    const ocupado = speechSynthesis.speaking || speechSynthesis.pending;
+    if (ocupado) speechSynthesis.cancel();
+    setTimeout(() => { speechSynthesis.resume(); speechSynthesis.speak(u); }, ocupado ? 80 : 0);
   });
 }
 
@@ -46,7 +63,7 @@ export function speak(text) {
 // Devuelve Float32Array a 16 kHz, o null si no ha dicho nada.
 export class Listener {
   async open() {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
     this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     await this.ctx.resume();
     this.src = this.ctx.createMediaStreamSource(this.stream);
