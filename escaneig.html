@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Escaneo 3D de ejemplo</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8F%A0%3C/text%3E%3C/svg%3E">
+  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+  <style>
+    #visor{width:100%;height:62vh;min-height:320px;background:#111;border-radius:12px;overflow:hidden;position:relative}
+    #visor .carga{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
+    .esc-cmp img{width:100%;border-radius:10px;border:1px solid #e2e8f0}
+    main{max-width:960px}
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">Evaluación del puesto de teletrabajo</div>
+    <div class="langsw" role="group" aria-label="Idioma" data-notr><button type="button" data-l="ca" lang="ca">CA</button><button type="button" data-l="es" lang="es">ES</button></div>
+  </header>
+  <main id="main">
+    <p><a href="./">← Volver al inicio</a></p>
+    <h2>Escaneo 3D de ejemplo, con privacidad</h2>
+    <p>Así se vería una habitación escaneada en 3D a partir de un vídeo hecho con el móvil. Gira con el dedo o el ratón y acércate con la rueda o pellizcando.</p>
+    <div id="visor"><div class="carga">Cargando el escaneo (50 MB)…</div></div>
+    <h3>Privacidad: lo que se ha pixelado</h3>
+    <p>Antes de publicar el escaneo se han pixelado <b>las fotos y cuadros de la pared y los lomos de los libros</b>: en esas zonas, el color se ha sustituido por el color medio de cubos de 12 cm, así que ya no se puede leer ni reconocer nada.</p>
+    <figure class="esc-cmp"><img src="escaneig/pixelat.png" alt="Comparación antes y después del pixelado"><figcaption class="small">Izquierda: original. Derecha: pixelado (dos vistas de la misma habitación).</figcaption></figure>
+    <div class="box"><b>En un uso real</b>, el trabajador graba un vídeo de 1–2 minutos. Antes de reconstruir el 3D, en cada imagen se detectan y se pixelan de forma automática las pantallas, los documentos, las fotos y las caras. En este ejemplo las zonas se han marcado a mano.</div>
+    <p class="small">Origen del ejemplo: escena «room» del conjunto de datos Mip-NeRF 360 (Barron et al., 2022), reconstruida con 3D Gaussian Splatting (Kerbl et al., 2023). Se usa solo como demostración académica, sin fines comerciales. Visor: GaussianSplats3D (licencia MIT).</p>
+  </main>
+  <footer>Prototipo de demostración · Trabajo de Fin de Grado · Grau en Prevenció i Seguretat Integral (UAB).</footer>
+  <script type="module">
+    import { carga, observa, lang, setLang } from './js/i18n.js';
+    import * as GS from './vendor/gsplat/gaussian-splats-3d.module.js';
+    document.querySelectorAll('.langsw [data-l]').forEach(b => { b.classList.toggle('on', b.dataset.l === lang); b.onclick = () => b.dataset.l !== lang && setLang(b.dataset.l); });
+    await carga(); observa();
+    const el = document.getElementById('visor');
+    try {
+      const viewer = new GS.Viewer({
+        rootElement: el,
+        cameraUp: [0.047, -0.886, -0.462],
+        initialCameraPosition: [0.517, -2.113, 3.714],
+        initialCameraLookAt: [1.128, -0.805, 2.33],
+        sharedMemoryForWorkers: false, // GitHub Pages no permite SharedArrayBuffer
+        gpuAcceleratedSort: false,
+        sphericalHarmonicsDegree: 0
+      });
+      await viewer.addSplatScene('escaneig/exemple.splat', { format: GS.SceneFormat.Splat, showLoadingUI: false, progressiveLoad: true });
+      el.querySelector('.carga')?.remove();
+      viewer.start();
+    } catch (e) {
+      console.warn(e);
+      el.querySelector('.carga').textContent = 'No se ha podido cargar el escaneo en este navegador.';
+    }
+  </script>
+</body>
+</html>

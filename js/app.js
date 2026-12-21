@@ -103,6 +103,7 @@ function renderHome(msg = '') {
         <label class="switch"><input type="checkbox" id="hdemo" ${demoOn() ? 'checked' : ''}><span></span> Guardar imágenes con las medidas dibujadas para el informe</label>
         <p class="hint">Solo en este dispositivo. En un uso real estaría desactivado: no se guardaría ninguna imagen.</p>
         <button type="button" class="sec" id="hdemoej">Ver un informe de ejemplo</button>
+        <a class="btn sec" href="escaneig.html">🧊 Ver un escaneo 3D de ejemplo</a>
       </section>
     </div>`;
   $('#hnew').onclick = () => {
@@ -970,6 +971,7 @@ function renderReport() {
       <p class="small">Planos dibujados a escala con las medidas de la cámara y tus respuestas. <span style="color:#16a34a">■</span> cumple · <span style="color:#d97706">■</span> mejorable · <span style="color:#dc2626">■</span> no cumple · <span style="color:#94a3b8">■</span> sin medir.</p>
       <h4>Maqueta 3D: ahora y cómo debería quedar</h4>
       <div id="maqueta3d" class="maqueta"><p class="small">Cargando la maqueta 3D…</p></div>
+      <p class="small">¿Quieres ver cómo sería un escaneo real de la habitación? <a href="escaneig.html">Escaneo 3D de ejemplo, con privacidad</a>.</p>
       <div class="planos">${planta(dp)}${lateral(dp)}</div>
       ${porMarca}
       ${fotosLista.length ? `<h4>Lo que ha visto la cámara</h4><div class="fotos-grid">${fotosLista.map(k => `<figure class="foto-inf"><img src="${fotos[k].src}" alt="${esc(fotos[k].pie)}"><figcaption>${esc(fotos[k].pie)}</figcaption></figure>`).join('')}</div>` : ''}
