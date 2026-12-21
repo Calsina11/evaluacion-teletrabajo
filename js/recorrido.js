@@ -57,7 +57,6 @@ const PREG = { arriba: ['horas', 'seguido'], silla_vista: ['pies', 'profundidad'
 const TODAS = Object.fromEntries(Object.values(BLOQUES).flat().map(q => [q.id, q]));
 
 const LIMITE_MS = 30000;  // tiempo máximo de cámara por toma
-const MANTENER_MS = 3000; // todo en verde durante 3 s antes de dar la toma por buena
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export function recorrido(el, ctx) {
@@ -67,7 +66,7 @@ export function recorrido(el, ctx) {
   const hecha = id => !!(R[id] && R[id].hecho);
   el.innerHTML = `
     <div class="rec-intro">
-      <p>Necesitas <b>un folio o una libreta de tamaño A4</b>, mejor de color (si es un folio blanco, con el marco negro). Antes de empezar le harás una foto para que la cámara sepa qué buscar. Son 5 tomas con la cámara; cada una se guarda sola cuando la imagen cumple todo durante 3 segundos. Mientras grabas te haremos algunas preguntas en voz alta: contesta hablando o tocando la respuesta.</p>
+      <p>Necesitas <b>un folio o una libreta de tamaño A4</b>, mejor de color (si es un folio blanco, con el marco negro). Antes de empezar le harás una foto para que la cámara sepa qué buscar. Son 5 tomas con la cámara; cada una se guarda sola en cuanto la cámara ve todo lo que necesita, no hace falta estarse quieto. Mientras grabas te haremos algunas preguntas en voz alta: contesta hablando o tocando la respuesta.</p>
       <ol class="tomas">${TOMAS.map(t => `<li data-t="${t.id}"><b>${t.titulo}</b> <span class="ok-mark">${hecha(t.id) ? '✅' : (R[t.id] ? '⚠️ falta' : '')}</span></li>`).join('')}</ol>
       <button type="button" id="rstart">${Object.keys(R).length ? '🔁 Repetir el recorrido entero' : '🎥 Empezar el recorrido'}</button>
       <p class="hint">Si una toma tarda más de 30 segundos, pasamos a la siguiente y al final podrás repetirla o contestar unas preguntas.</p>
@@ -83,7 +82,7 @@ export function recorrido(el, ctx) {
         <p class="say"></p>
         <div class="dialogo" hidden></div>
         <div class="ayuda" hidden></div>
-        <div class="row-btns"><button type="button" id="rfoto" hidden>📸 Hacer foto</button><button type="button" class="sec small" id="rseguir" hidden>Seguir igualmente</button><button type="button" class="sec small" id="rhelp">❓ ¿Problemas?</button><button type="button" class="sec small" id="rskip">Saltar esta toma</button><button type="button" class="sec small" id="rvoice">🔊 Voz: sí</button><button type="button" class="sec small" id="rstop">Parar</button></div>
+        <div class="row-btns"><button type="button" id="rfoto" hidden>📸 Hacer foto</button><button type="button" class="sec small" id="rseguir" hidden>Seguir igualmente</button><button type="button" class="sec small" id="rhelp">❓ ¿Problemas?</button><button type="button" class="sec small" id="rskip">Saltar esta toma</button><button type="button" class="sec small" id="rcam">🔄 Cambiar cámara</button><button type="button" class="sec small" id="rvoice">🔊 Voz: sí</button><button type="button" class="sec small" id="rstop">Parar</button></div>
       </div>
     </div>
     <div class="status"></div>
@@ -148,6 +147,60 @@ export function recorrido(el, ctx) {
   // Deja constancia de que falta una toma (si no estaba ya hecha de antes)
   const marcaFalta = (t, motivo) => { if (!hecha(t.id)) { R[t.id] = { hecho: false, motivo }; marca(t.id, '⚠️ falta'); } save(); };
 
+  // ---- Cámara: algunos móviles tienen varias traseras (gran angular, profundidad, macro…) y el navegador
+  // a veces abre una que da imagen negra. Si la imagen sale negra unos segundos, se prueba la siguiente.
+  let camaras = [], camIdx = -1, negroDesde = 0, vigila = null, probadas = 0;
+  async function abrirCamara(deviceId) {
+    stream && stream.getTracks().forEach(t => t.stop());
+    const base = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    const v = deviceId ? { ...base, deviceId: { exact: deviceId } } : { ...base, facingMode: { ideal: 'environment' } };
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: v, audio: false }); }
+    catch (e) { if (!deviceId) throw e; stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }); }
+    video.srcObject = stream; await video.play().catch(() => { });
+    // con el permiso ya dado, los nombres de las cámaras están disponibles
+    try {
+      const todas = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+      const traseras = todas.filter(d => /back|rear|trase|environment|posterior/i.test(d.label));
+      camaras = traseras.length ? traseras : todas;
+      const actual = stream.getVideoTracks()[0]?.getSettings().deviceId;
+      camIdx = Math.max(0, camaras.findIndex(c => c.deviceId === actual));
+    } catch { }
+    $('#rcam').hidden = camaras.length < 2;
+    negroDesde = 0;
+  }
+  async function siguienteCamara() {
+    if (camaras.length < 2) return false;
+    camIdx = (camIdx + 1) % camaras.length;
+    await abrirCamara(camaras[camIdx].deviceId);
+    return true;
+  }
+  const brilloMedio = (() => { const c = document.createElement('canvas'); c.width = 32; c.height = 18; const g = c.getContext('2d', { willReadFrequently: true });
+    return () => { if (video.readyState < 2) return 0; g.drawImage(video, 0, 0, 32, 18); const d = g.getImageData(0, 0, 32, 18).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return s / (d.length / 4) / 3; }; })();
+  function vigilaNegro() {
+    clearInterval(vigila); probadas = 0;
+    vigila = setInterval(async () => {
+      if (!stream) { clearInterval(vigila); return; }
+      const b = brilloMedio(), now = performance.now();
+      if (b > 12) { negroDesde = 0; probadas = 0; return; }
+      negroDesde ||= now;
+      if (now - negroDesde < 2500) return;
+      negroDesde = 0;
+      if (probadas < camaras.length - 1) { probadas++; aviso('La imagen sale negra: pruebo otra cámara…'); await siguienteCamara(); }
+      else aviso('La imagen sale negra. Comprueba que no tapas la cámara y que hay luz, o pulsa «Cambiar cámara».');
+    }, 700);
+  }
+  cleanup.push(() => clearInterval(vigila));
+  // al volver a la pestaña (o tras una llamada) el vídeo se queda parado: se reanuda o se reabre
+  const alVolver = async () => {
+    if (document.hidden || !stream) return;
+    const tr = stream.getVideoTracks()[0];
+    if (!tr || tr.readyState === 'ended') { try { await abrirCamara(camaras[camIdx]?.deviceId); } catch { } }
+    else video.play().catch(() => { });
+  };
+  document.addEventListener('visibilitychange', alVolver);
+  cleanup.push(() => document.removeEventListener('visibilitychange', alVolver));
+  $('#rcam').onclick = async () => { await siguienteCamara(); };
+
   $('#rvoice').onclick = e => { voice = !voice; setVoice(voice); e.target.textContent = voice ? '🔊 Voz: sí' : '🔇 Voz: no'; if (!voice) speechSynthesis.cancel(); };
   $('#rstop').onclick = () => { stopAll(); summary(); };
   $('#rskip').onclick = () => {
@@ -168,8 +221,8 @@ export function recorrido(el, ctx) {
       if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { try { await DeviceOrientationEvent.requestPermission(); } catch { } }
       window.addEventListener('deviceorientation', onTilt);
       if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', onTilt);
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } }, audio: false });
-      video.srcObject = stream; await video.play();
+      await abrirCamara();
+      vigilaNegro();
       $('.rec-intro').hidden = true; $('.live').hidden = false; out.hidden = true; $('.res').innerHTML = '';
       document.body.classList.add('grabando');
       $('.prep').innerHTML = ''; $('.checks').innerHTML = ''; $('.paso').textContent = ''; $('.titulo').textContent = 'Preparando la cámara…';
@@ -297,16 +350,17 @@ export function recorrido(el, ctx) {
   function camara(k) {
     const t = k.t;
     running = true;
-    let okSince = 0, lastT = 0, prev = null, usado = 0, antes = performance.now();
-    const hold = t.id === 'vuelta' ? 300 : MANTENER_MS;
+    // No hace falta estarse quieto: se analiza cada captura y la primera que cumple todo vale.
+    let lastT = 0, prev = null, antes = performance.now();
+    k.usado ||= 0; k.buenas ||= [];
     const loop = now => {
       if (!running || tok !== k) return;
       // el tiempo solo corre mientras no hay una pregunta en marcha
-      if (!hablando) usado += now - antes;
+      if (!hablando) k.usado += now - antes;
       antes = now;
-      const queda = Math.max(0, Math.ceil((LIMITE_MS - usado) / 1000));
+      const queda = Math.max(0, Math.ceil((LIMITE_MS - k.usado) / 1000));
       $('.reloj').textContent = `⏱ ${queda} s`;
-      if (usado > LIMITE_MS) {
+      if (k.usado > LIMITE_MS) {
         running = false;
         marcaFalta(t, 'tiempo');
         say('Esta toma no ha salido. Pasamos a la siguiente y luego la completamos.', true);
@@ -319,22 +373,21 @@ export function recorrido(el, ctx) {
         $('.checks').innerHTML = r.checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✅' : '⬜'} ${esc(c.msg)}</li>`).join('');
         drawOverlay(r);
         const fail = r.checks.find(c => !c.ok);
-        if (fail) { okSince = 0; $('.hold').hidden = true; if (now - lastSayT > 3500) say(fail.msg); }
+        if (fail) { if (now - lastSayT > 3500) say(fail.msg); }
         else {
-          okSince ||= now;
-          const falta = hold - (now - okSince);
-          if (t.id !== 'vuelta') { $('.hold').hidden = false; $('.hold').textContent = falta > 0 ? `No te muevas… ${Math.ceil(falta / 1000)}` : '📸'; }
-          if (falta <= 0) {
-            running = false;
-            capture(t, r).then(ok => {
-              if (tok !== k) return;
-              $('.hold').hidden = true;
-              if (ok) { k.capt = true; say(t.id === 'silla' ? 'Toma hecha.' : 'Toma hecha.', false); fin(k); }
-              else if (repetidas.has(t.id)) { marcaFalta(t, 'medida no fiable'); k.capt = true; fin(k); }
-              else { repetidas.add(t.id); say('Esta medida no ha salido bien. Vamos a repetirla.', true); setTimeout(() => { if (tok === k) camara(k); }, 2500); }
-            });
-            return;
-          }
+          // esta captura cumple todo: se guarda y se mide ya (junto con las buenas de los últimos segundos)
+          if (t.id !== 'vuelta') k.buenas.push({ img: frame(), det: r.det, tilt, rumbo: rumbo(), t: now });
+          k.buenas = k.buenas.filter(b => now - b.t < 6000).slice(-N_MUESTRAS);
+          running = false;
+          $('.hold').hidden = false; $('.hold').textContent = '📸 ¡Captura!';
+          capture(t, r, k.buenas).then(ok => {
+            if (tok !== k) return;
+            $('.hold').hidden = true;
+            if (ok) { k.capt = true; say('Toma hecha.', true); fin(k); }
+            // la medida ha salido rara: se descarta esa captura y se sigue buscando (el reloj sigue)
+            else { aviso('Esa captura no ha valido. Sigo buscando…'); if (tok === k) camara(k); }
+          });
+          return;
         }
       }
       raf = requestAnimationFrame(loop);
@@ -379,7 +432,7 @@ export function recorrido(el, ctx) {
       let still = false;
       if (det && prev) still = Math.max(...det.corners.map((c, i) => Math.hypot(c[0] - prev[i][0], c[1] - prev[i][1]))) < W * 0.01;
       r.prev = det ? det.corners : null;
-      add(still, still ? 'Imagen estable' : 'Mantén el móvil quieto un momento.');
+      void still;
     } else if (t.id === 'silla_vista') {
       const dets = objects(now);
       const scr = best(dets, ['tv', 'laptop']);
@@ -393,7 +446,7 @@ export function recorrido(el, ctx) {
       if (tilt === null) add(true, 'Sin sensor de inclinación (se omitirá el ángulo)');
       const still = prev !== null && tilt !== null ? Math.abs(tilt - prev) < 2 : tilt === null;
       r.prev = tilt;
-      add(still, still ? 'Móvil quieto' : 'Mantén el móvil quieto delante de tus ojos.');
+      void still;
     } else if (t.id === 'vuelta') {
       const h = rumbo();
       if (!vuelta) { vuelta = new VT.Vuelta(30); vuelta.t0 = now; vuelta.last = null; }
@@ -424,7 +477,7 @@ export function recorrido(el, ctx) {
         else if (area < 0.12) add(false, 'La silla se ve pequeña. Acércate un poco.');
         else add(true, 'Silla entera visible');
         const still = prev && Math.abs(prev.originX - b.originX) < W * 0.02 && Math.abs(prev.originY - b.originY) < H * 0.02;
-        add(!!still, still ? 'Imagen estable' : 'Mantén el móvil quieto un momento.');
+        void still;
       }
       r.prev = r.chair;
     }
@@ -489,12 +542,10 @@ export function recorrido(el, ctx) {
   }
 
   // Devuelve true si la toma es válida; false si algo ha salido muy exagerado (se repite).
-  async function capture(t, r) {
-    say(t.id === 'vuelta' ? 'Muy bien.' : 'Quieto un segundo…');
+  async function capture(t, r, S = []) {
     aviso('Midiendo…');
     let ok = true;
     try {
-      const S = await muestras(t);
       if (t.id === 'arriba') ok = await capArriba(S);
       else if (t.id === 'silla_vista') ok = capVista(S, r.screen);
       else if (t.id === 'vuelta') ok = await capVuelta();
@@ -651,7 +702,7 @@ export function recorrido(el, ctx) {
     const lect = S.filter(s => s.det).map(s => ({ s, e: V.deskEdgeHeight(s.img, s.det, work) })).filter(x => x.e);
     const hs = lect.map(x => x.e.cm);
     const res = { hecho: true, lecturas: hs.map(x => +x.toFixed(1)) };
-    if (hs.length < 2) return false; // no se ha encontrado el tablero: repetir
+    if (hs.length < 1) return false; // no se ha encontrado el tablero: repetir
     const M = robustMean(hs);
     if (fuera('mesa', M.value) || M.consistent < 0.5) return false;
     res.mesa = Math.round(M.value);
