@@ -902,6 +902,7 @@ function renderReport() {
         ${a.i_lux_m ? `<li>Iluminación: ${a.i_lux_m} lux (mañana)${a.i_lux_t ? `, ${a.i_lux_t} lux (tarde)` : ''}</li>` : ''}
         ${meas.face ? `<li>Distancia a la pantalla (webcam): ${meas.face.distCm} cm${meas.face.calibrated ? ', calibrada' : ', sin calibrar'}</li>` : ''}
         ${meas.posture ? `<li>Postura: rodilla ${Math.round(meas.posture.rodilla)}°, codo ${Math.round(meas.posture.codo)}°, cuello ${Math.round(meas.posture.cuello)}°</li>` : ''}
+        ${meas.ventana ? `<li>Ventanas (vuelta con la cámara, cobertura ${Math.round(meas.ventana.cobertura * 100)} %): ${meas.ventana.ventanas.length ? meas.ventana.ventanas.map(v => v.angulo === null ? `ventana a rumbo ${v.rumbo}°` : `ventana a ${Math.abs(v.angulo)}° ${v.angulo < 0 ? 'a la izquierda' : 'a la derecha'} de la línea de visión (${v.posicion === 'lateral' ? 'lateral' : v.posicion === 'delante' ? 'delante del trabajador' : 'detrás del trabajador'})`).join('; ') : 'no se ha detectado ninguna ventana'}</li>` : ''}
         ${meas.glareDesk ? `<li>Brillos en la mesa: ${(meas.glareDesk.fraction * 100).toFixed(1)} % de la superficie</li>` : ''}
         ${meas.glareScreen ? `<li>Reflejos en la pantalla: ${(meas.glareScreen.fraction * 100).toFixed(1)} %</li>` : ''}
         ${meas.objects ? `<li>Elementos reconocidos en la foto: ${meas.objects.join(', ')}</li>` : ''}

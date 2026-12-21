@@ -9,8 +9,9 @@ import { figure } from './illus.js';
 import { robustMean, averageProbs, median } from './robust.js';
 import { Dialogo, BLOQUES, dolorACampos } from './dialogo.js';
 import { setVoice } from './voz.js';
+import * as VT from './ventana.js';
 
-const FIG = { arriba: 'toma-arriba', silla_vista: 'toma-vista', altura: 'toma-altura', silla: 'toma-silla' };
+const FIG = { arriba: 'toma-arriba', silla_vista: 'toma-vista', vuelta: 'toma-vuelta', altura: 'toma-altura', silla: 'toma-silla' };
 
 const TOMAS = [
   {
@@ -22,6 +23,11 @@ const TOMAS = [
     id: 'silla_vista', titulo: 'Desde tu silla',
     prep: 'Siéntate como trabajas. Sujeta el móvil delante de tus ojos y apunta la <b>cruz</b> al <b>borde superior</b> de la pantalla.',
     voz: 'Segunda toma. Siéntate como trabajas, pon el móvil delante de tus ojos y apunta la cruz al borde de arriba de la pantalla.'
+  },
+  {
+    id: 'vuelta', titulo: 'Una vuelta a la habitación',
+    prep: 'Sin moverte de tu sitio, sujeta el móvil <b>de pie, delante de los ojos</b>, y <b>gira despacio</b> (con la silla o de pie) hasta dar <b>una vuelta entera</b>. Así vemos dónde están las ventanas respecto a tu pantalla.',
+    voz: 'Ahora, sin moverte de tu sitio, sujeta el móvil delante de los ojos y gira despacio hasta dar una vuelta entera.'
   },
   {
     id: 'altura', titulo: 'La altura de la mesa',
@@ -41,7 +47,7 @@ export function recorrido(el, ctx) {
   const R = state.m.rec;
   el.innerHTML = `
     <div class="rec-intro">
-      <p>Necesitas <b>un folio A4 blanco</b>. Son 4 tomas guiadas por voz y se hacen solas cuando la imagen es buena. Mientras tanto medimos el ruido y la luz.</p>
+      <p>Necesitas <b>un folio A4 blanco</b>. Son 5 tomas guiadas por voz y se hacen solas cuando la imagen es buena. Mientras tanto medimos el ruido y la luz.</p>
       <ol class="tomas">${TOMAS.map(t => `<li data-t="${t.id}"><b>${t.titulo}</b> <span class="ok-mark">${R[t.id] ? '✅' : ''}</span></li>`).join('')}</ol>
       <button type="button" id="rstart">${Object.keys(R).length ? '🔁 Repetir el recorrido' : '🎥 Empezar el recorrido'}</button>
       <p class="hint">Si una toma no sale, puedes saltarla. Al final verás lo que se ha detectado.</p>
@@ -61,7 +67,7 @@ export function recorrido(el, ctx) {
   const $ = s => el.querySelector(s);
   const video = $('video'), ov = $('canvas.overlay'), out = $('canvas.out');
   const work = document.createElement('canvas');
-  let stream, running = false, raf, idx = 0, voice = true, lastSaid = '', lastSayT = 0, tilt = null, live = null, noise = null, speaking = false;
+  let stream, running = false, raf, idx = 0, voice = true, lastSaid = '', lastSayT = 0, tilt = null, ori = null, oriAbs = false, oriT = 0, vuelta = null, rumboPantalla = null, live = null, noise = null, speaking = false;
   let luxVals = [], repetidas = new Set(), dlg = null;
 
   const say = msg => {
@@ -76,12 +82,19 @@ export function recorrido(el, ctx) {
     speechSynthesis.speak(u);
     lastSaid = msg; lastSayT = now;
   };
-  const onTilt = e => { if (e.beta !== null) tilt = e.beta; };
+  const onTilt = e => {
+    if (e.beta !== null) tilt = e.beta;
+    // para el rumbo preferimos la orientación absoluta (brújula) si el navegador la da
+    if (e.type === 'deviceorientationabsolute' && e.alpha !== null) oriAbs = true;
+    if (e.alpha !== null && (e.type === 'deviceorientationabsolute' || !oriAbs)) { ori = { a: e.alpha, b: e.beta, g: e.gamma }; oriT = performance.now(); }
+  };
+  const rumbo = () => ori && performance.now() - oriT < 1500 ? VT.cameraHeading(ori.a, ori.b, ori.g) : null;
 
   const stopAll = () => {
     running = false; cancelAnimationFrame(raf);
     stream && stream.getTracks().forEach(t => t.stop());
     window.removeEventListener('deviceorientation', onTilt);
+    window.removeEventListener('deviceorientationabsolute', onTilt);
     if (noise && noise.running) finishNoise();
     if (dlg) { dlg.cancelado = true; dlg.cerrar(); dlg = null; }
     $('.live').hidden = true; $('.rec-intro').hidden = false;
@@ -108,6 +121,7 @@ export function recorrido(el, ctx) {
     try {
       if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { try { await DeviceOrientationEvent.requestPermission(); } catch { } }
       window.addEventListener('deviceorientation', onTilt);
+      if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', onTilt);
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } }, audio: false });
       video.srcObject = stream; await video.play();
       $('.rec-intro').hidden = true; $('.live').hidden = false; out.hidden = true; $('.res').innerHTML = '';
@@ -152,7 +166,7 @@ export function recorrido(el, ctx) {
 
   const next = async () => {
     idx++;
-    if (TOMAS[idx - 1] && TOMAS[idx - 1].id === 'silla_vista') await preguntas('sentado');
+    if (TOMAS[idx - 1] && TOMAS[idx - 1].id === 'vuelta') await preguntas('sentado');
     if (!dlg) return; // se ha parado
     if (idx >= TOMAS.length) {
       await preguntas('dolor');
@@ -163,6 +177,7 @@ export function recorrido(el, ctx) {
 
   function startToma() {
     const t = TOMAS[idx];
+    if (t.id === 'vuelta') vuelta = null;
     $('.paso').textContent = `Toma ${idx + 1} de ${TOMAS.length} · `;
     $('.titulo').textContent = t.titulo;
     $('.prep').innerHTML = `<span class="prep-fig">${figure(FIG[t.id])}</span><span>${t.prep}</span>`;
@@ -182,7 +197,7 @@ export function recorrido(el, ctx) {
         if (fail) { okSince = 0; if (now - lastSayT > 3500) say(fail.msg); }
         else {
           okSince ||= now;
-          if (now - okSince > 1200) {
+          if (now - okSince > (t.id === 'vuelta' ? 300 : 1200)) {
             running = false;
             capture(t, r).then(ok => {
               if (ok || repetidas.has(t.id)) { if (!ok) R[t.id] = { hecho: false, motivo: 'medida no fiable' }; next(); }
@@ -248,6 +263,24 @@ export function recorrido(el, ctx) {
       const still = prev !== null && tilt !== null ? Math.abs(tilt - prev) < 2 : tilt === null;
       r.prev = tilt;
       add(still, still ? 'Móvil quieto' : 'Mantén el móvil quieto delante de tus ojos.');
+    } else if (t.id === 'vuelta') {
+      const h = rumbo();
+      if (!vuelta) { vuelta = new VT.Vuelta(30); vuelta.t0 = now; vuelta.last = null; }
+      r.vuelta = vuelta;
+      if (!ori && now - vuelta.t0 > 3000) add(false, 'Este móvil no nos dice hacia dónde apunta. Puedes saltar esta toma.');
+      else if (h === null) add(false, 'Pon el móvil de pie, delante de los ojos.');
+      else {
+        if (vuelta.last !== null && Math.abs(VT.wrap180(h - vuelta.last)) > 35) add(false, 'Más despacio, por favor.');
+        else {
+          const c = document.createElement('canvas'), sc = 320 / video.videoWidth;
+          c.width = 320; c.height = Math.round(video.videoHeight * sc);
+          c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+          vuelta.add(h, { img: c, luz: VT.luzImagen(c, work) });
+        }
+        vuelta.last = h;
+        const cov = vuelta.cobertura();
+        add(cov >= 0.85, cov >= 0.85 ? 'Vuelta completa' : `Sigue girando despacio: llevas un ${Math.round(cov * 100)} %`);
+      }
     } else if (t.id === 'silla') {
       const dets = objects(now);
       const ch = best(dets, ['chair', 'couch', 'bench']);
@@ -273,6 +306,14 @@ export function recorrido(el, ctx) {
     g.clearRect(0, 0, ov.width, ov.height);
     g.lineWidth = 3;
     if (r.det) { g.strokeStyle = '#22c55e'; g.beginPath(); r.det.corners.forEach((c, i) => i ? g.lineTo(c[0] * k, c[1] * k) : g.moveTo(c[0] * k, c[1] * k)); g.closePath(); g.stroke(); }
+    if (r.vuelta) {
+      const cx = ov.width / 2, cy = ov.height / 2, R = Math.min(cx, cy) * 0.6;
+      g.lineWidth = 10;
+      for (let b = 0; b < 24; b++) {
+        g.strokeStyle = r.vuelta.bins.has(b) ? '#22c55e' : 'rgba(255,255,255,.35)';
+        g.beginPath(); g.arc(cx, cy, R, (b * 15 - 90) * Math.PI / 180, ((b + 1) * 15 - 91) * Math.PI / 180); g.stroke();
+      }
+    }
     const box = r.screen || r.chair;
     if (box) { g.strokeStyle = '#3b82f6'; g.strokeRect(box.originX * k, box.originY * k, box.width * k, box.height * k); }
   }
@@ -291,24 +332,26 @@ export function recorrido(el, ctx) {
   // Toma varias imágenes seguidas (el móvil ya está quieto) para medir varias veces.
   async function muestras(t) {
     const list = [];
+    if (t.id === 'vuelta') return list;
     for (let i = 0; i < N_MUESTRAS; i++) {
       if (i) await sleep(220);
       const img = frame();
       const det = (t.id === 'arriba' || t.id === 'altura') ? V.detectA4(img, work) : null;
-      list.push({ img, det, tilt });
+      list.push({ img, det, tilt, rumbo: rumbo() });
     }
     return list;
   }
 
   // Devuelve true si la toma es válida; false si algo ha salido muy exagerado (se repite).
   async function capture(t, r) {
-    say('Quieto un segundo…');
+    say(t.id === 'vuelta' ? 'Muy bien.' : 'Quieto un segundo…');
     status(el, 'Midiendo…');
     let ok = true;
     try {
       const S = await muestras(t);
       if (t.id === 'arriba') ok = await capArriba(S);
       else if (t.id === 'silla_vista') ok = capVista(S, r.screen);
+      else if (t.id === 'vuelta') ok = await capVuelta();
       else if (t.id === 'altura') ok = capAltura(S);
       else if (t.id === 'silla') ok = await capSilla(S, r.chair);
     } catch (e) { console.warn(e); }
@@ -398,6 +441,8 @@ export function recorrido(el, ctx) {
       state.m.vista = { gazeTop: res.anguloBorde };
     }
     // fuentes de luz intensas delante (ventana o lámpara detrás de la pantalla)
+    const rs = S.map(s => s.rumbo).filter(x => x !== null && x !== undefined);
+    if (rs.length) { rumboPantalla = VT.circMean(rs.map(h => [h, 1])).heading; res.rumboPantalla = Math.round(rumboPantalla); }
     const fr = S.map(s => brillantesFuera(s.img, screen));
     res.luzDelante = median(fr);
     state.m.vista = { ...(state.m.vista || {}), luzDelante: res.luzDelante, ventanaDelante: res.luzDelante > 0.08 };
@@ -430,6 +475,27 @@ export function recorrido(el, ctx) {
     res.mesa = Math.round(M.value);
     state.a.m_altura = res.mesa;
     R.altura = res;
+    return true;
+  }
+
+  async function capVuelta() {
+    const v = vuelta; vuelta = null;
+    if (!v) return true;
+    status(el, 'Buscando ventanas…');
+    const sect = [];
+    for (const s of v.sect) {
+      if (!s) { sect.push(null); continue; }
+      let clip = null;
+      try { clip = (await classify(s.img, null, ['escena'])).escena.probs; } catch (e) { console.warn(e); }
+      sect.push({ h: s.h, p: VT.pVentana(clip, s.luz), escena: clip && Object.entries(clip).sort((a, b) => b[1] - a[1])[0][0] });
+    }
+    status(el, '');
+    if (rumboPantalla === null && R.silla_vista && R.silla_vista.rumboPantalla !== undefined) rumboPantalla = R.silla_vista.rumboPantalla;
+    const an = VT.analizar(sect, rumboPantalla);
+    const res = { hecho: true, cobertura: +v.cobertura().toFixed(2), ventanas: an.ventanas, posicion: an.posicion, sinPantalla: rumboPantalla === null, sectores: sect.map(x => x && { h: Math.round(x.h), p: +x.p.toFixed(2), escena: x.escena }) };
+    if (an.posicion) { state.a.e_ventana = an.posicion; state.a._ventana_auto = true; }
+    else if (!an.ventanas.length) res.ninguna = true;
+    state.m.ventana = res; R.vuelta = res;
     return true;
   }
 

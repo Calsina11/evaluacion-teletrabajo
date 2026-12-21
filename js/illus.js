@@ -177,6 +177,13 @@ export const ILLUS = {
     ${seated({})}
     <rect x="84" y="28" width="8" height="18" rx="2" fill="#0f172a" transform="rotate(-8 88 37)"/>
     <text x="10" y="20" font-size="11" fill="#334155">sentado, móvil a la altura de los ojos</text>`),
+  'toma-vuelta': wrap(`
+    <rect x="2" y="2" width="236" height="156" fill="none" stroke="#94a3b8" stroke-width="3"/>
+    <rect x="6" y="50" width="8" height="60" fill="${C.win}"/>
+    <rect x="90" y="16" width="70" height="26" fill="${C.desk}" opacity=".8"/><rect x="108" y="20" width="34" height="5" fill="${C.screen}"/>
+    <circle cx="125" cy="88" r="12" fill="${C.skin}" stroke="${C.line}" stroke-width="2"/>
+    <path d="M125 58 A30 30 0 1 1 96 92" fill="none" stroke="#2563eb" stroke-width="3"/><path d="M96 92 l-6 -9 M96 92 l9 -5" stroke="#2563eb" stroke-width="3"/>
+    <text x="120" y="145" font-size="11" text-anchor="middle" fill="#334155">una vuelta entera, despacio</text>`),
   'toma-altura': wrap(`
     <line x1="0" y1="141" x2="240" y2="141" stroke="#94a3b8" stroke-width="2"/>
     <rect x="40" y="62" width="160" height="6" fill="${C.desk}"/>
