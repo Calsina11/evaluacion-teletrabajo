@@ -10,6 +10,7 @@ import { robustMean, averageProbs, median } from './robust.js';
 import { Dialogo, BLOQUES, dolorACampos } from './dialogo.js';
 import { setVoice } from './voz.js';
 import * as VT from './ventana.js';
+import * as AN from './anota.js';
 
 const FIG = { arriba: 'toma-arriba', silla_vista: 'toma-vista', vuelta: 'toma-vuelta', altura: 'toma-altura', silla: 'toma-silla' };
 
@@ -328,6 +329,15 @@ export function recorrido(el, ctx) {
   const fuera = (k, v) => v === null || v === undefined || v < LIM[k][0] || v > LIM[k][1];
   const N_MUESTRAS = 5;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // Modo demostración: guarda la imagen con las medidas dibujadas (state.m.fotos)
+  const foto = (id, img, dibuja, pie) => {
+    if (!state.a.demo_img) return;
+    try {
+      const L = AN.lienzo(img); dibuja(L);
+      state.m.fotos = state.m.fotos || {};
+      state.m.fotos[id] = { src: AN.jpeg(L.c), pie };
+    } catch (e) { console.warn('No se ha podido anotar la imagen', e); }
+  };
 
   // Toma varias imágenes seguidas (el móvil ya está quieto) para medir varias veces.
   async function muestras(t) {
@@ -415,6 +425,32 @@ export function recorrido(el, ctx) {
         }
       } catch (e) { console.warn(e); }
     }
+    // imagen anotada: folio, teclado, pantalla y distancias al borde de la mesa
+    foto('arriba', mid.s.img, L => {
+      const det = mid.s.det, k = L.k;
+      const Hm = V.homography(det.corners, V.a4Plane(det)), Hi = V.homography(V.a4Plane(det), det.corners);
+      const toImg = p => { const q = V.applyH(Hi, p); return [q[0] * k, q[1] * k]; };
+      AN.poligono(L, det.corners, AN.COL.ok);
+      const e1 = toImg([-400, 210]), e2 = toImg([700, 210]);
+      AN.linea(L, e1[0], e1[1], e2[0], e2[1], '#facc15', true);
+      AN.etiqueta(L, (det.corners[2][0] + det.corners[3][0]) / 2 * k, Math.max(det.corners[2][1], det.corners[3][1]) * k + 16 * L.u, 'Borde de la mesa', '#a16207');
+      const cotaA = (box, cm, txt, okv) => {
+        const near = [box.originX + box.width / 2, box.originY + box.height];
+        const pl = V.applyH(Hm, near), e = toImg([pl[0], 210]);
+        const col = okv ? AN.COL.ok : AN.COL.mal;
+        AN.caja(L, box, col);
+        AN.cota(L, e[0], e[1], near[0] * k, near[1] * k, col);
+        AN.etiqueta(L, (e[0] + near[0] * k) / 2, (e[1] + near[1] * k) / 2, txt, col);
+      };
+      const kb = mid.sc.objs.find(o => o.name === 'keyboard') || mid.sc.objs.find(o => o.name === 'laptop');
+      if (kb && res.tecladoBorde !== undefined) cotaA(kb.box, res.tecladoBorde, `Teclado: ${res.tecladoBorde} cm del borde`, res.tecladoBorde >= 10);
+      const scr = mid.sc.objs.find(o => o.name === 'tv') || mid.sc.objs.find(o => o.name === 'laptop' && o !== kb);
+      if (scr && res.bordePantalla !== undefined) cotaA(scr.box, res.bordePantalla, `Pantalla: ~${state.a.pa_dist} cm de los ojos`, state.a.pa_dist >= 40);
+      const ley = [['Folio A4 (regla de referencia)', AN.COL.ok]];
+      if (res.tecladoBorde !== undefined) ley.push([`Espacio delante del teclado: ${res.tecladoBorde} cm (mín. 10)`, res.tecladoBorde >= 10 ? AN.COL.ok : AN.COL.mal]);
+      if (state.a.pa_dist) ley.push([`Distancia ojos–pantalla: ~${state.a.pa_dist} cm (mín. 40)`, state.a.pa_dist >= 40 ? AN.COL.ok : AN.COL.mal]);
+      AN.leyenda(L, ley);
+    }, 'La mesa desde arriba: el folio A4 sirve de regla para medir en centímetros.');
     // brillos de la mesa sin contar el folio (en la imagen central)
     const det = mid.s.det, img = mid.s.img;
     const xs = det.corners.map(p => p[0] / img.width), ys = det.corners.map(p => p[1] / img.height);
@@ -444,6 +480,15 @@ export function recorrido(el, ctx) {
     const rs = S.map(s => s.rumbo).filter(x => x !== null && x !== undefined);
     if (rs.length) { rumboPantalla = VT.circMean(rs.map(h => [h, 1])).heading; res.rumboPantalla = Math.round(rumboPantalla); }
     const fr = S.map(s => brillantesFuera(s.img, screen));
+    foto('silla_vista', S[S.length >> 1].img, L => {
+      const { c, u } = L, cx = c.width / 2, cy = c.height / 2;
+      const g0 = res.anguloBorde, okv = g0 === undefined || (g0 >= -5 && g0 <= 25);
+      if (screen) AN.caja(L, screen, okv ? AN.COL.ok : AN.COL.ambar);
+      AN.linea(L, cx - 30 * u, cy, cx + 30 * u, cy, '#fff'); AN.linea(L, cx, cy - 30 * u, cx, cy + 30 * u, '#fff');
+      if (g0 !== undefined) AN.etiqueta(L, cx, cy - 44 * u, `Borde superior: ${Math.abs(g0)}° ${g0 >= 0 ? 'por debajo' : 'por encima'} de los ojos`, okv ? AN.COL.ok : AN.COL.ambar);
+      const delante = median(fr) > 0.08;
+      AN.leyenda(L, [[g0 === undefined ? 'Sin sensor de inclinación' : `Altura de la pantalla ${okv ? 'adecuada' : 'a corregir'}`, okv ? AN.COL.ok : AN.COL.ambar], [delante ? 'Luz intensa delante: posible ventana tras la pantalla' : 'Sin luz intensa delante', delante ? AN.COL.ambar : AN.COL.ok]]);
+    }, 'Desde la silla, a la altura de los ojos: ángulo del borde superior de la pantalla.');
     res.luzDelante = median(fr);
     state.m.vista = { ...(state.m.vista || {}), luzDelante: res.luzDelante, ventanaDelante: res.luzDelante > 0.08 };
     R.silla_vista = res;
@@ -467,13 +512,26 @@ export function recorrido(el, ctx) {
 
   // Altura de la mesa: se busca sola el canto del tablero encima del folio, en cada imagen.
   function capAltura(S) {
-    const hs = S.filter(s => s.det).map(s => V.deskEdgeHeight(s.img, s.det, work)).filter(Boolean).map(x => x.cm);
+    const lect = S.filter(s => s.det).map(s => ({ s, e: V.deskEdgeHeight(s.img, s.det, work) })).filter(x => x.e);
+    const hs = lect.map(x => x.e.cm);
     const res = { hecho: true, lecturas: hs.map(x => +x.toFixed(1)) };
     if (hs.length < 2) return false; // no se ha encontrado el tablero: repetir
     const M = robustMean(hs);
     if (fuera('mesa', M.value) || M.consistent < 0.5) return false;
     res.mesa = Math.round(M.value);
     state.a.m_altura = res.mesa;
+    const ref = lect[lect.length >> 1];
+    foto('altura', ref.s.img, L => {
+      const det = ref.s.det, k = L.k, okv = res.mesa >= 70 && res.mesa <= 75, col = okv ? AN.COL.ok : AN.COL.ambar;
+      AN.poligono(L, det.corners, AN.COL.ok);
+      const yE = ref.e.y * k, yF = (det.corners[2][1] + det.corners[3][1]) / 2 * k;
+      const x = (Math.max(det.corners[1][0], det.corners[2][0]) * k) + 30 * L.u;
+      AN.linea(L, 0, yE, L.c.width, yE, '#facc15', true);
+      AN.linea(L, 0, yF, L.c.width, yF, '#94a3b8', true);
+      AN.cota(L, x, yF, x, yE, col);
+      AN.etiqueta(L, x, (yE + yF) / 2, `Mesa: ${res.mesa} cm`, col, { centro: false });
+      AN.leyenda(L, [['Folio A4 de pie (29,7 cm de alto)', AN.COL.ok], ['Canto del tablero (detectado)', '#facc15'], [`Altura: ${res.mesa} cm (referencia 70–75 cm)`, col]]);
+    }, 'Altura de la mesa: el folio de pie da la escala y la web localiza sola el canto del tablero.');
     R.altura = res;
     return true;
   }
@@ -496,6 +554,15 @@ export function recorrido(el, ctx) {
     if (an.posicion) { state.a.e_ventana = an.posicion; state.a._ventana_auto = true; }
     else if (!an.ventanas.length) res.ninguna = true;
     state.m.ventana = res; R.vuelta = res;
+    const best = an.ventanas[0] && v.sect.map((s, i) => [s, sect[i]]).filter(([s, x]) => s && x).sort((a, b) => b[1].p - a[1].p)[0];
+    if (best) {
+      const w = an.ventanas[0];
+      const col = w.posicion === 'lateral' ? AN.COL.ok : w.posicion ? AN.COL.ambar : AN.COL.info;
+      foto('vuelta', best[0].img, L => {
+        AN.etiqueta(L, L.c.width / 2, 22 * L.u, 'Ventana detectada', col);
+        AN.leyenda(L, [[w.angulo === null ? `Rumbo ${w.rumbo}° (sin dirección de la pantalla)` : `${Math.abs(w.angulo)}° ${w.angulo < 0 ? 'a la izquierda' : 'a la derecha'} de la línea de visión`, col], [w.posicion === 'lateral' ? 'Queda a un lado: correcto' : w.posicion === 'delante' ? 'Queda delante (detrás de la pantalla)' : w.posicion === 'detras' ? 'Queda detrás del trabajador' : 'Posición sin determinar', col]]);
+      }, 'Vuelta a la habitación: ventana encontrada y su posición respecto a la pantalla.');
+    }
     return true;
   }
 
@@ -521,6 +588,13 @@ export function recorrido(el, ctx) {
     res.tipoTexto = { oficina: 'silla de oficina con ruedas', gaming: 'silla tipo gaming con ruedas', comedor: 'silla de comedor o cocina', plegable: 'silla plegable', taburete: 'taburete', sillon: 'sofá o sillón' }[tipo];
     R.silla = res;
     state.m.silla = res;
+    const a = state.a, yn = v => v === 'si' ? 'sí' : v === 'no' ? 'no' : '¿?';
+    const col = v => v === 'si' ? AN.COL.ok : v === 'no' ? AN.COL.mal : AN.COL.info;
+    foto('silla', S[S.length >> 1].img, L => {
+      AN.caja(L, box, AN.COL.info);
+      AN.etiqueta(L, (box.originX + box.width / 2) * L.k, box.originY * L.k - 14 * L.u, res.tipoTexto || 'silla', AN.COL.info);
+      AN.leyenda(L, [[`5 ruedas o patas: ${yn(a.s_ruedas)}`, col(a.s_ruedas)], [`Altura regulable: ${yn(a.s_altura_reg)}`, col(a.s_altura_reg)], [`Reposabrazos: ${yn(a.s_reposabrazos)}${a.s_reposabrazos === 'si' ? ` (regulables: ${yn(a.s_reposabrazos_reg)})` : ''}`, col(a.s_reposabrazos)], [`Apoyo lumbar: ${yn(a.s_lumbar)}`, col(a.s_lumbar)]]);
+    }, 'La silla: tipo y elementos reconocidos por la cámara (a confirmar por el técnico).');
     return true;
   }
 

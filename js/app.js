@@ -6,6 +6,7 @@ import * as Light from './light.js';
 import * as V from './vision.js';
 import { recorrido } from './recorrido.js';
 import { rosa } from './rosa.js';
+import { datosPlano, planta, lateral, LEYENDA } from './plano.js';
 import { ZONAS, FRECS, intTexto } from './interpreta.js';
 
 // ---------------- Evaluaciones con código ----------------
@@ -879,6 +880,23 @@ function renderReport() {
       <tr><th>Periféricos</th><td>tabla D ${R.det.perifericos} (duración ${R.det.duracion > 0 ? '+1' : R.det.duracion})</td></tr></table>
       ${R.falta.length ? `<p class="small">Sin dato (se ha puntuado como correcto, a confirmar por el técnico): ${esc(R.falta.join(', '))}.</p>` : ''}` : '';
   if (dol.length) salud.unshift(...dol.map(x => 'Molestias — ' + x));
+  // Informe del trabajador organizado sobre los planos del puesto (①–⑤) + fotos anotadas como prueba
+  const dp = datosPlano(a, meas);
+  const usados = new Set();
+  const porMarca = LEYENDA.map(([n, nombre, bloques]) => {
+    const prob = items.filter(i => bloques.includes(i.bloque) && (i.nivel === 'ambar' || i.nivel === 'rojo') && !usados.has(i.texto));
+    prob.forEach(i => usados.add(i.texto));
+    return `<div class="marca-bloque"><h4><span class="num">${n}</span> ${nombre}</h4>${prob.length ? `<ul class="items">${prob.map(i => `<li class="${i.nivel}">${icon[i.nivel]} <b>${esc(i.texto)}</b>${i.trabajador ? `<br><span class="small">Qué puedes hacer: ${esc(i.trabajador)}</span>` : ''}${i.empresa ? `<br><span class="small">Lo que aporta la empresa: ${esc(i.empresa)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="ok-line">🟢 Correcto.</p>'}</div>`;
+  }).join('');
+  const fotos = meas.fotos || {};
+  const fotosLista = ['arriba', 'silla_vista', 'vuelta', 'altura', 'silla'].filter(k => fotos[k]);
+  const fotosHtml = `<section class="report-part visual">
+      <h3>2. Tu puesto en plano</h3>
+      <p class="small">Planos dibujados a escala con las medidas de la cámara y tus respuestas. <span style="color:#16a34a">■</span> cumple · <span style="color:#d97706">■</span> mejorable · <span style="color:#dc2626">■</span> no cumple · <span style="color:#94a3b8">■</span> sin medir.</p>
+      <div class="planos">${planta(dp)}${lateral(dp)}</div>
+      ${porMarca}
+      ${fotosLista.length ? `<h4>Lo que ha visto la cámara</h4><div class="fotos-grid">${fotosLista.map(k => `<figure class="foto-inf"><img src="${fotos[k].src}" alt="${esc(fotos[k].pie)}"><figcaption>${esc(fotos[k].pie)}</figcaption></figure>`).join('')}</div>` : ''}
+    </section>`;
   return `
     <h2>Resultado</h2>
     <div class="verdict ${v.code}"><div class="v-label">${v.label}</div><p>${v.text}</p><p class="small">Propuesta automática. La valida el técnico de prevención antes de comunicarla (el INSST no admite la autoevaluación).</p></div>
@@ -890,8 +908,9 @@ function renderReport() {
       <p class="small">Revisión: cuando cambie el lugar de trabajo o, como propuesta, al cabo de un año.</p>
     </section>
 
+    ${fotosHtml}
     <section class="report-part">
-      <h3>2. Detalle para el técnico y el trabajador</h3>
+      <h3>${fotosHtml ? '3' : '2'}. Detalle para el técnico y el trabajador</h3>
       ${Object.entries(byBlock).map(([b, arr]) => `<h4>${esc(b)}</h4><ul class="items">${arr.map(i =>
         `<li class="${i.nivel}">${icon[i.nivel]} ${esc(i.texto)}${i.ref ? ` <span class="ref">${esc(i.ref)}</span>` : ''}</li>`).join('')}</ul>`).join('') || '<p>No hay datos suficientes.</p>'}
       ${rosaHtml}
@@ -911,7 +930,7 @@ function renderReport() {
     </section>
 
     <section class="report-part conf">
-      <h3>3. Confidencial: vigilancia de la salud</h3>
+      <h3>${fotosHtml ? '4' : '3'}. Confidencial: vigilancia de la salud</h3>
       <p class="small">Solo para el servicio de vigilancia de la salud (art. 22.4 Ley 31/1995). No se incluye en lo que recibe la empresa.</p>
       ${salud.length ? `<ul>${salud.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>Sin datos.</p>'}
     </section>
@@ -960,7 +979,15 @@ function loadDemo() {
     o_cargo: 'menores', o_cargo_horario: 'si', o_interrup: 'frecuentes', o_pausas: 'si', o_desconexion: 'no', o_aislamiento: 3, o_dp1: 4, o_dp2: 4,
     h_zonas: ['cuello', 'lumbar'], h_impide: 'no', h_visual: ['secos', 'cabeza']
   };
-  state.m = { posture: { ok: true, rodilla: 96, codo: 104, cadera: 98, cuello: 31, tronco: -4, gazeTop: 38, missing: [] }, glareDesk: { fraction: 0.034, glare: true } };
+  state.m = {
+    posture: { ok: true, rodilla: 96, codo: 104, cadera: 98, cuello: 31, tronco: -4, gazeTop: 38, missing: [] }, glareDesk: { fraction: 0.034, glare: true },
+    rec: { arriba: { hecho: true, tecladoBorde: 6, bordePantalla: 37 }, altura: { hecho: true, mesa: 74 } },
+    vista: { gazeTop: 34, luzDelante: 0.01, ventanaDelante: false },
+    ventana: { cobertura: 0.92, ventanas: [{ rumbo: 200, angulo: 168, posicion: 'detras', lado: null, p: 0.82, anchura: 60 }], posicion: 'detras' },
+    silla: { tipoTexto: 'silla de comedor o cocina' },
+    voz: { horas: 7, seguido: 'mas1h', telefono: 'mano', pies: 'si', rodillas: 'igual', profundidad: 'ok', codos: 'sin_apoyo', respaldo: 'sin_lumbar', munecas: 'dobladas', raton: 'ok', girar: 'no', reflejos: 'si', documentos: 'sin_atril' },
+    noise: { leq: 58, l90: 49, max: 71, seconds: 240, calibrated: false }
+  };
   go(STEPS.length - 1);
 }
 

@@ -46,7 +46,7 @@ export class Vuelta {
 
 // Probabilidad de ventana en un sector a partir de CLIP y de la luz
 export function pVentana(clip, luz) {
-  const p = clip ? (clip.ventana_dia || 0) + (clip.balcon || 0) + 0.7 * (clip.ventana_cerrada || 0) : 0;
+  const p = clip ? (clip.ventana_dia || 0) + (clip.balcon || 0) + 0.4 * (clip.ventana_cerrada || 0) : 0;
   const brillo = luz ? Math.min(0.25, luz.brillantes * 1.2) + (luz.cielo > 0.08 ? 0.1 : 0) : 0;
   return Math.min(1, p + brillo);
 }
@@ -64,7 +64,8 @@ export function analizar(sectores, rumboPantalla, { umbral = 0.5 } = {}) {
     for (let j = (i - 1 + n) % n; sel.includes(j) && !usado.has(j); j = (j - 1 + n) % n) { g.unshift(j); usado.add(j); }
     grupos.push(g);
   }
-  const ventanas = grupos.map(g => {
+  // un 'grupo' de más de 150° no es una ventana (imagen uniforme, poca luz…): se descarta
+  const ventanas = grupos.filter(g => g.length * (360 / n) <= 150).map(g => {
     const m = circMean(g.map(i => [sectores[i].h, sectores[i].p]));
     const rel = rumboPantalla === null || rumboPantalla === undefined ? null : wrap180(m.heading - rumboPantalla);
     const abs = rel === null ? null : Math.abs(rel);
@@ -75,7 +76,7 @@ export function analizar(sectores, rumboPantalla, { umbral = 0.5 } = {}) {
   // la peor posición manda (delante > detrás > lateral)
   const orden = { delante: 3, detras: 2, lateral: 1 };
   const peor = ventanas.filter(v => v.posicion).sort((a, b) => orden[b.posicion] - orden[a.posicion])[0];
-  return { ventanas, posicion: peor ? peor.posicion : null };
+  return { ventanas, posicion: peor ? peor.posicion : null, dudoso: grupos.length > ventanas.length };
 }
 
 // Estadística de luz de una imagen pequeña: proporción de píxeles muy brillantes y de "cielo"

@@ -107,3 +107,12 @@ button.link.light{color:#fff;font-size:12px}
 .live.hablando .cam,.live.hablando .checks,.live.hablando .say,.live.hablando .prep,.live.hablando #rskip{display:none}
 .rosa{padding:8px 10px;border-radius:8px;margin:6px 0}.rosa.actuacion{background:#fee2e2}.rosa.mejorable{background:#fef3c7}.rosa.bajo{background:#dcfce7}
 .rosa-t th{text-align:left;padding-right:8px;vertical-align:top}
+.foto-inf{margin:14px 0;border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff;break-inside:avoid}
+.foto-inf img{width:100%;border-radius:6px;display:block}
+.foto-inf figcaption{font-size:13px;color:var(--mut);margin:6px 0}
+.ok-line{margin:4px 0}
+.planos{display:grid;grid-template-columns:1fr;gap:10px;margin:10px 0}
+@media (min-width:700px){.planos{grid-template-columns:1fr 1fr}.fotos-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}}
+svg.plano{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:10px}
+.marca-bloque h4{margin:12px 0 4px}.marca-bloque .num{color:#1e3a8a;font-size:20px}
+@media print{.planos{grid-template-columns:1fr 1fr}.marca-bloque,.foto-inf,svg.plano{break-inside:avoid}}
