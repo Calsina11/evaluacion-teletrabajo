@@ -104,7 +104,33 @@ function renderHome(msg = '') {
         <button type="button" class="sec" id="hdemoej">Ver un informe de ejemplo</button>
       </section>
     </div>`;
-  $('#hnew').onclick = () => { const c = crearEval(); document.body.classList.remove('en-inicio'); render(true); };
+  $('#hnew').onclick = () => {
+    const c = crearEval();
+    if (!pc) { document.body.classList.remove('en-inicio'); return render(true); }
+    // En ordenador: elegir entre pasar al móvil (QR con el código) o seguir aquí
+    $('#main').innerHTML = `
+      <section class="elegir">
+        <h2>¿Dónde quieres hacer la evaluación?</h2>
+        <p class="lead">Tu código es <b class="code">${c}</b>. La evaluación necesita la cámara y el micrófono, por eso es mejor hacerla con el móvil.</p>
+        <div class="elegir-grid">
+          <div class="home-card opcion recomendada">
+            <span class="badge">Recomendado</span>
+            <h3>📱 Pasar al móvil</h3>
+            <div class="qr-big">${qrSvg(BASE_URL + '?c=' + c, 5)}</div>
+            <p>Abre la <b>cámara del móvil</b> y apunta a este código. Se abrirá la evaluación <b>${c}</b> directamente en el móvil.</p>
+          </div>
+          <div class="home-card opcion">
+            <h3>💻 Seguir en este dispositivo</h3>
+            <p>Solo si este ordenador tiene cámara y lo puedes mover hasta la mesa y la silla. Sirve para probar la herramienta o ver cómo funciona.</p>
+            <button type="button" id="aqui" class="sec grande">Seguir aquí</button>
+            <p class="hint">También puedes salir y continuar más tarde con el código ${c}.</p>
+            <button type="button" class="link" id="volver">← Volver al inicio</button>
+          </div>
+        </div>
+      </section>`;
+    $('#aqui').onclick = () => { document.body.classList.remove('en-inicio'); render(true); };
+    $('#volver').onclick = () => leave();
+  };
   const go = () => {
     const code = $('#hcode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(.{3})(.{3})$/, '$1-$2');
     if (openEval(code)) { confirmed = new Set(); document.body.classList.remove('en-inicio'); render(); } else renderHome('No hay ninguna evaluación con ese código en este dispositivo.');
@@ -135,7 +161,7 @@ function render(justCreated = false) {
   main.innerHTML = `
     <h2>${esc(step.title)}</h2>
     ${step.why ? `<p class="why"><b>Para qué sirve:</b> ${esc(step.why)}</p>` : ''}
-    ${justCreated ? `<div class="box code-box">${esOrdenador() ? `<div class="qr-mini">${qrSvg(BASE_URL + '?c=' + current, 3)}</div>` : ''}<div>Tu código es <b class="code">${current}</b>. Apúntalo: lo necesitarás para continuar si sales.${esOrdenador() ? '<br><span class="small">Estás en un ordenador: <b>escanea el QR con el móvil</b> para hacer la evaluación allí con este mismo código.</span>' : ''}</div></div>` : ''}
+    ${justCreated ? `<div class="box code-box"><div>Tu código es <b class="code">${current}</b>. Apúntalo: lo necesitarás para continuar si sales.</div></div>` : ''}
     ${step.html || ''}
     <div class="widgets">${(step.widgets || []).map(w => `<section class="widget" id="w-${w}"></section>`).join('')}</div>
     <form id="qs">${step.questions.map(renderQ).join('')}</form>
