@@ -3,11 +3,48 @@
 // (zona, intensidad, frecuencia, sí/no, horas…) e ignora el resto de lo que se cuente.
 // Funciona igual en el navegador y en Node (para las pruebas).
 
+// Idioma de las respuestas: en català se pasan antes las palabras habituales a su equivalente en
+// castellano, y así sirven las mismas reglas.
+let idioma = 'es';
+export function setIdioma(l) { idioma = l; }
+
+const CA = [
+  [/ no ho se | no se pas | ni idea /g, ' no se '], [/ es clar | clar que si /g, ' claro '], [/ d acord | dacord /g, ' vale '],
+  [/ no em fa mal /g, ' no me duele '], [/ em fa mal /g, ' me duele '], [/ fa mal /g, ' duele '], [/ estic be /g, ' estoy bien '], [/ tot be /g, ' todo bien '],
+  [/ mal de cap /g, ' cabeza '], [/ (el|al|del|de|i) cap /g, ' $1 cabeza '], [/ cap lloc | enlloc /g, ' ningun sitio '], [/ cap /g, ' ninguna '],
+  [/ gens /g, ' nada '], [/ res /g, ' nada '], [/ mai /g, ' nunca '], [/ tampoc /g, ' tampoco '], [/ clar /g, ' claro '],
+  [/ colls? /g, ' cuello '], [/ clatell /g, ' nuca '], [/ cervicals /g, ' cervicales '], [/ espatll(a|es) /g, ' hombros '], [/ esquena /g, ' espalda '],
+  [/ part de dalt /g, ' parte alta '], [/ de dalt /g, ' de arriba '], [/ dalt /g, ' arriba '], [/ part de baix /g, ' parte baja '], [/ de baix /g, ' de abajo '], [/ baixa? /g, ' baja '],
+  [/ ronyons /g, ' rinones '], [/ lumbars /g, ' lumbares '], [/ colzes? /g, ' codos '], [/ canells? /g, ' munecas '], [/ mans | ma /g, ' manos '], [/ dits /g, ' dedos '],
+  [/ malucs? /g, ' caderas '], [/ cuixes? /g, ' muslos '], [/ genolls? /g, ' rodillas '], [/ turmells? /g, ' tobillos '], [/ peus? /g, ' pies '], [/ cames? /g, ' piernas '], [/ ulls? /g, ' ojos '],
+  [/ zero /g, ' cero '], [/ u /g, ' uno '], [/ quatre /g, ' cuatro '], [/ cinc /g, ' cinco '], [/ sis /g, ' seis '], [/ set /g, ' siete '], [/ vuit /g, ' ocho '], [/ nou /g, ' nueve '], [/ deu /g, ' diez '], [/ onze /g, ' once '], [/ dotze /g, ' doce '],
+  [/ i mitja /g, ' y media '], [/ mitja hora /g, ' media hora '], [/ un parell d hores /g, ' un par de horas '], [/ hores /g, ' horas '], [/ minuts /g, ' minutos '],
+  [/ tota la jornada /g, ' toda la jornada '], [/ tot el dia /g, ' todo el dia '], [/ tot el temps /g, ' todo el tiempo '], [/ sempre /g, ' siempre '],
+  [/ (gairebe|quasi) (cada dia|tots els dies) /g, ' casi todos los dias '], [/ tots els dies /g, ' todos los dias '], [/ sovint /g, ' a menudo '], [/ molts dies /g, ' muchos dias '],
+  [/ (de|a|algunes) vegades /g, ' a veces '], [/ de tant en tant /g, ' de vez en cuando '], [/ poques vegades /g, ' pocas veces '], [/ rarament /g, ' raramente '],
+  [/ (cops|vegades) (a|per) (la )?setmana /g, ' veces a la semana '], [/ setmana /g, ' semana '], [/ dies /g, ' dias '],
+  [/ moltissim /g, ' muchisimo '], [/ molt /g, ' mucho '], [/ bastant /g, ' bastante '], [/ una mica /g, ' un poco '], [/ poc /g, ' poco '], [/ lleu /g, ' leve '], [/ fort /g, ' fuerte '], [/ insuportable /g, ' insoportable '],
+  [/ no m aixeco /g, ' no me levanto '], [/ tot el mati /g, ' toda la manana '], [/ tota la tarda /g, ' toda la tarde '], [/ hores i hores /g, ' horas y horas '], [/ moltes hores /g, ' muchas horas '], [/ cada poc /g, ' cada poco '],
+  [/ auriculars /g, ' auriculares '], [/ mans lliures /g, ' manos libres '], [/ altaveu /g, ' altavoz '], [/ videotrucada /g, ' videollamada '], [/ amb la manos /g, ' con la mano '], [/ a la manos /g, ' en la mano '], [/ l (agafo|aguanto) /g, ' lo cojo '], [/ (gairebe|quasi) no /g, ' casi no '],
+  [/ un pam /g, ' un palmo '], [/ un puny /g, ' un puno '], [/ molt d espai /g, ' bastante espacio '], [/ menys /g, ' menos '], [/ mes de /g, ' mas de '], [/ em toca /g, ' me toca '], [/ em frega /g, ' me roza '], [/ just /g, ' justo '], [/ be /g, ' bien '], [/ correcte /g, ' correcto '],
+  [/ (pujo|pugen) /g, ' subo '], [/ alts /g, ' altos '], [/ no (els )?(recolzo|suporto) /g, ' no apoyo '], [/ a l aire /g, ' al aire '], [/ penjant /g, ' colgando '], [/ no hi arriben /g, ' no llegan '], [/ recolzats /g, ' apoyados '], [/ relaxats /g, ' relajados '], [/ comodes? /g, ' comodo '], [/ sense /g, ' sin '],
+  [/ cap endavant /g, ' hacia delante '], [/ endavant /g, ' delante '], [/ inclinat /g, ' inclinado '], [/ no m hi recolzo /g, ' no me apoyo '], [/ molt enrere /g, ' muy hacia atras '], [/ estirat /g, ' tumbado '], [/ reclinat /g, ' reclinado '], [/ no m (aguanta|agafa) /g, ' no me sujeta '], [/ no (en )?te /g, ' no tiene '], [/ recolzat /g, ' apoyado '], [/ dret /g, ' recto '],
+  [/ lluny /g, ' lejos '], [/ m estiro /g, ' estiro '], [/ al costat /g, ' al lado '], [/ a prop /g, ' cerca '], [/ a la dreta /g, ' a la derecha '], [/ a l esquerra /g, ' a la izquierda '],
+  [/ (doblegade?s|doblegats|doblades|plegades) /g, ' dobladas '], [/ cap amunt /g, ' hacia arriba '], [/ rectes /g, ' rectas '], [/ planes /g, ' planas '], [/ recolzades /g, ' apoyadas '],
+  [/ i /g, ' y '], [/ per /g, ' por '], [/ amb /g, ' con ']
+];
+
 export function norm(t) {
-  return ' ' + String(t || '').toLowerCase()
+  let s = ' ' + String(t || '').toLowerCase()
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/[¿?¡!.,;:"()«»]/g, ' ')
+    .replace(/[¿?¡!.,;:"()«»'’·]/g, ' ')
     .replace(/\s+/g, ' ').trim() + ' ';
+  if (idioma === 'ca') {
+    // dos pasadas: los reemplazos consumen el espacio de alrededor
+    for (const [re, r] of CA) { s = s.replace(re, r).replace(re, r); }
+    s = s.replace(/\s+/g, ' ');
+  }
+  return s;
 }
 
 const NUM = { cero: 0, uno: 1, un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 };
@@ -130,6 +167,7 @@ export function horas(text) {
 export function seguido(text) {
   const t = norm(text);
   const h = horas(t);
+  if (/mas de (una|1) hora/.test(t)) return 'mas1h';
   if (/(no me levanto|casi nunca me levanto|toda la manana|toda la tarde|horas y horas|muchas horas)/.test(t)) return 'mas1h';
   if (h !== null) return h > 1 ? 'mas1h' : h >= 0.5 ? '30a60' : 'menos30';
   if (/(cada poco|a menudo|muchas veces|cada rato|constantemente)/.test(t)) return 'menos30';

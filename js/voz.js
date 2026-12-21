@@ -1,3 +1,4 @@
+import { tr, lang } from './i18n.js';
 // Voz: la web pregunta (síntesis de voz del navegador) y escucha la respuesta.
 // La transcripción se hace DENTRO del móvil con Whisper (base, cuantizado): el audio no sale
 // del dispositivo ni se guarda; solo se conserva el dato interpretado.
@@ -20,7 +21,7 @@ export function asrLoaded() { return asrReady && asrReady.__done; }
 
 export async function transcribe(audio16k) {
   const asr = await preloadAsr();
-  const r = await asr(audio16k, { language: 'spanish', task: 'transcribe', chunk_length_s: 30 });
+  const r = await asr(audio16k, { language: lang === 'ca' ? 'catalan' : 'spanish', task: 'transcribe', chunk_length_s: 30 });
   return (r.text || '').trim();
 }
 
@@ -31,7 +32,8 @@ export function setVoice(v) { voiceOn = v; if (!v && 'speechSynthesis' in window
 let vozEs = null;
 function eligeVoz() {
   const vs = speechSynthesis.getVoices();
-  vozEs = vs.find(v => /^es[-_]ES/i.test(v.lang)) || vs.find(v => /^es/i.test(v.lang)) || null;
+  const L = lang === 'ca' ? 'ca' : 'es';
+  vozEs = vs.find(v => new RegExp(`^${L}[-_]ES`, 'i').test(v.lang)) || vs.find(v => new RegExp(`^${L}`, 'i').test(v.lang)) || null;
 }
 if ('speechSynthesis' in window) { eligeVoz(); speechSynthesis.addEventListener?.('voiceschanged', eligeVoz); }
 
@@ -39,13 +41,13 @@ if ('speechSynthesis' in window) { eligeVoz(); speechSynthesis.addEventListener?
 // Hay que llamarla dentro del onclick, antes de cualquier await.
 export function desbloquearVoz(texto = 'Vamos allá.') {
   if (!('speechSynthesis' in window)) return;
-  try { speechSynthesis.cancel(); speechSynthesis.resume(); const u = new SpeechSynthesisUtterance(texto); u.lang = 'es-ES'; if (vozEs) u.voice = vozEs; u.volume = 1; speechSynthesis.speak(u); } catch { }
+  try { speechSynthesis.cancel(); speechSynthesis.resume(); const u = new SpeechSynthesisUtterance(tr(texto)); u.lang = lang === 'ca' ? 'ca-ES' : 'es-ES'; if (vozEs) u.voice = vozEs; u.volume = 1; speechSynthesis.speak(u); } catch { }
 }
 
 export function speak(text, { onstart } = {}) {
   return new Promise(res => {
     if (!voiceOn || !('speechSynthesis' in window)) return res();
-    const u = new SpeechSynthesisUtterance(text); u.lang = 'es-ES'; u.rate = 1.02; u.volume = 1;
+    const u = new SpeechSynthesisUtterance(tr(text)); u.lang = lang === 'ca' ? 'ca-ES' : 'es-ES'; u.rate = 1.02; u.volume = 1;
     if (!vozEs) eligeVoz();
     if (vozEs) u.voice = vozEs;
     let done = false; const fin = () => { if (!done) { done = true; res(); } };

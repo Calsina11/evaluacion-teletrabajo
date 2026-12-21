@@ -3,6 +3,8 @@
 // Recoge lo que el método ROSA (NTP 1173) necesita y no se ve en la cámara, y las molestias
 // musculoesqueléticas (basado en el Cuestionario Nórdico).
 import * as I from './interpreta.js';
+import { lang } from './i18n.js';
+I.setIdioma(lang);
 import { speak, Listener, transcribe, preloadAsr } from './voz.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

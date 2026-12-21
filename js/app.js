@@ -1,4 +1,5 @@
 import { STEPS } from './steps.js';
+import { carga as cargaIdioma, observa, lang, setLang, falta as sinTraducir } from './i18n.js';
 import { evaluate, verdict, companyList } from './evaluate.js';
 import { figure, pair, loadPhotos } from './illus.js';
 import * as Noise from './noise.js';
@@ -1061,7 +1062,15 @@ function loadDemo() {
 }
 
 // ---------------- Inicio ----------------
-loadPhotos().then(() => {
+// Selector de idioma (català / castellano)
+document.querySelectorAll('.langsw [data-l]').forEach(b => {
+  b.classList.toggle('on', b.dataset.l === lang);
+  b.onclick = () => { if (b.dataset.l !== lang) setLang(b.dataset.l); };
+});
+window.__sinTraducir = sinTraducir; // para revisar textos sin traducción desde la consola
+
+Promise.all([loadPhotos(), cargaIdioma()]).then(() => {
+  observa();
   const qp = new URLSearchParams(location.search).get('c');
   if (qp && /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(qp.toUpperCase())) {
     history.replaceState(null, '', location.pathname);

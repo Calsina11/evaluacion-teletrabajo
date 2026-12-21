@@ -185,3 +185,9 @@ body.grabando{overflow:hidden}
 .folio-marco{display:grid;grid-template-columns:minmax(0,40%) 1fr;gap:12px;align-items:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px}
 .folio-marco ul{padding-left:18px;margin:6px 0}.folio-marco li{margin:6px 0}.folio-marco .btn{display:inline-block;margin-top:4px;text-decoration:none}
 @media (max-width:560px){.folio-marco{grid-template-columns:1fr}.folio-marco figure{max-width:260px;margin:0 auto}}
+/* Selector de idioma */
+.top{position:sticky}
+.langsw{position:absolute;right:12px;top:8px;display:flex;border:1px solid #ffffff80;border-radius:20px;overflow:hidden}
+.langsw button{background:transparent;color:#fff;border:0;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer;min-height:0;border-radius:0;box-shadow:none}
+.langsw button.on{background:#fff;color:var(--blue)}
+.brand{padding-right:90px}
