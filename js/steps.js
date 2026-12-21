@@ -11,18 +11,19 @@ export const STEPS = [
     html: `
       <p>Vamos a revisar tu puesto de teletrabajo <b>sin que nadie tenga que ir a tu casa</b>. Son unos <b>10 minutos</b> en tres partes:</p>
       <ol class="plan">
-        <li><b>Prepárate</b> (1 min). Coge el móvil y <b>un folio A4 con un marco negro</b> (mira abajo cómo prepararlo). Ponte en el sitio donde trabajas, a tu hora habitual, con las luces y persianas como las tienes siempre. Deja el ordenador encendido.</li>
+        <li><b>Prepárate</b> (1 min). Coge el móvil y <b>un folio o una libreta de tamaño A4</b>, mejor de color (mira abajo). Antes de empezar le harás una foto para que la cámara sepa qué buscar. Ponte en el sitio donde trabajas, a tu hora habitual, con las luces y persianas como las tienes siempre. Deja el ordenador encendido.</li>
         <li><b>Recorrido con la cámara y preguntas por voz</b> (4–5 min). Una voz te irá guiando en 5 tomas y, entre toma y toma, te hará algunas preguntas: contesta hablando, con tus palabras (o tocando la respuesta). Cada toma se hace sola cuando la imagen es buena.</li>
         <li><b>Unas preguntas cortas</b> (3 min) que se contestan tocando.</li>
       </ol>
-      <h3>El folio con marco</h3>
+      <h3>El folio o la libreta</h3>
       <div class="folio-marco">
         ${figure('folio-marco')}
         <div>
-          <p>El folio nos sirve de regla. Para que la cámara lo encuentre aunque tu mesa sea blanca, necesita <b>un marco negro</b>:</p>
+          <p>Nos sirve de regla, por eso tiene que ser <b>tamaño A4</b> (29,7 × 21 cm). Tiene que distinguirse bien de tu mesa:</p>
           <ul>
-            <li><b>Si tienes impresora:</b> imprime la plantilla a tamaño real (100 %). <a class="btn sec small" href="plantilla.html" target="_blank" rel="noopener">🖨️ Abrir la plantilla</a></li>
-            <li><b>Si no:</b> con un <b>rotulador negro gordo</b> (un boli es demasiado fino), pinta un recuadro a <b>1 cm del borde</b> por los cuatro lados, con un trazo de unos 5 mm. Mejor con regla, que las líneas queden rectas y cerradas en las esquinas.</li>
+            <li><b>Lo más fácil:</b> una <b>libreta o un folio de color</b> (verde, azul, rojo…) que no se parezca a tu mesa.</li>
+            <li><b>Folio blanco con marco, si tienes impresora:</b> imprime la plantilla a tamaño real (100 %). <a class="btn sec small" href="plantilla.html" target="_blank" rel="noopener">🖨️ Abrir la plantilla</a></li>
+            <li><b>Folio blanco con marco, sin impresora:</b> con un <b>rotulador negro gordo</b> (un boli es demasiado fino), pinta un recuadro a <b>1 cm del borde</b> por los cuatro lados, con un trazo de unos 5 mm. Mejor con regla, que las líneas queden rectas y cerradas en las esquinas.</li>
           </ul>
         </div>
       </div>

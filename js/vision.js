@@ -422,8 +422,70 @@ function anillo(lab, id, q, w, h) {
 }
 
 // Busca primero el folio con marco; si no lo hay, un folio blanco liso (sirve en mesas oscuras).
-export function detectA4(source, work = document.createElement('canvas')) {
+// ref (opcional): modelo de color del objeto de referencia (folio, libreta…) sacado de la foto inicial.
+export function detectA4(source, work = document.createElement('canvas'), ref = null) {
+  if (ref && ref.tipo === 'color') { const d = detectColor(source, work, ref); if (d) return d; }
   return detectMarco(source, work) || detectBlanco(source, work);
+}
+
+// ---- Objeto de referencia por color ----
+const crom = (r, g, b) => { const s = r + g + b + 1; return [r / s, g / s, 0.299 * r + 0.587 * g + 0.114 * b]; };
+const medianOf = a => { const s = Float32Array.from(a).sort(); return s.length ? s[s.length >> 1] : 0; };
+function pasa(ref, r, g, b) {
+  const [cr, cg, Y] = crom(r, g, b);
+  return Math.hypot(cr - ref.cr, cg - ref.cg) < ref.tolC && Y > ref.Y * 0.45 && Y < ref.Y * 1.7 + 10 && Y > 20;
+}
+// Aprende el color del objeto dentro del recuadro guía (box en coordenadas de la imagen, 0–1).
+// Devuelve también cuánto se parece al fondo (si se parece mucho, no servirá para buscarlo).
+export function aprendeColor(source, box, work = document.createElement('canvas')) {
+  const SW = source.videoWidth || source.naturalWidth || source.width;
+  const SH = source.videoHeight || source.naturalHeight || source.height;
+  const w = 320, h = Math.round(320 * SH / SW);
+  work.width = w; work.height = h;
+  const g = work.getContext('2d', { willReadFrequently: true });
+  g.drawImage(source, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  const px = (x, y) => { const i = (y * w + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+  const x0 = box.x * w, y0 = box.y * h, x1 = (box.x + box.w) * w, y1 = (box.y + box.h) * h;
+  const crs = [], cgs = [], Ys = [];
+  // centro del recuadro (70 %): ahí debe estar el objeto
+  for (let y = Math.round(y0 + (y1 - y0) * 0.15); y < y1 - (y1 - y0) * 0.15; y += 2)
+    for (let x = Math.round(x0 + (x1 - x0) * 0.15); x < x1 - (x1 - x0) * 0.15; x += 2) { const [cr, cg, Y] = crom(...px(x, y)); crs.push(cr); cgs.push(cg); Ys.push(Y); }
+  const ref = { tipo: 'color', cr: medianOf(crs), cg: medianOf(cgs), Y: medianOf(Ys) };
+  const mad = medianOf(crs.map((v, i) => Math.hypot(v - ref.cr, cgs[i] - ref.cg)));
+  ref.tolC = Math.max(0.035, mad * 4);
+  // ¿cuánto del objeto pasa el filtro y cuánto del fondo (fuera del recuadro)?
+  let inOk = 0, inN = 0, outOk = 0, outN = 0;
+  for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x += 3) {
+    const dentro = x > x0 + (x1 - x0) * 0.15 && x < x1 - (x1 - x0) * 0.15 && y > y0 + (y1 - y0) * 0.15 && y < y1 - (y1 - y0) * 0.15;
+    const fuera = x < x0 - 4 || x > x1 + 4 || y < y0 - 4 || y > y1 + 4;
+    const ok = pasa(ref, ...px(x, y));
+    if (dentro) { inN++; inOk += ok; } else if (fuera) { outN++; outOk += ok; }
+  }
+  ref.dentro = inN ? inOk / inN : 0;
+  ref.fondo = outN ? outOk / outN : 1;
+  // un objeto blanco o gris no aporta color: mejor usar el marco o el folio blanco
+  ref.color = Math.hypot(ref.cr - 1 / 3, ref.cg - 1 / 3) > 0.03;
+  ref.sirve = ref.dentro > 0.6 && ref.fondo < 0.12;
+  return ref;
+}
+export function detectColor(source, work, ref) {
+  const SW = source.videoWidth || source.naturalWidth || source.width;
+  const SH = source.videoHeight || source.naturalHeight || source.height;
+  if (!SW || !SH) return null;
+  const w = 320, h = Math.round(320 * SH / SW);
+  work.width = w; work.height = h;
+  const g = work.getContext('2d', { willReadFrequently: true });
+  g.drawImage(source, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  const mask = new Uint8Array(w * h);
+  for (let i = 0, j = 0; j < w * h; i += 4, j++) mask[j] = pasa(ref, d[i], d[i + 1], d[i + 2]) ? 1 : 0;
+  // cierra huecos pequeños (reflejos, letras de la tapa)
+  const m2 = mask.slice();
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const j = y * w + x; if (!mask[j]) { let c = mask[j - 1] + mask[j + 1] + mask[j - w] + mask[j + w]; if (c >= 3) m2[j] = 1; } }
+  const det = cuadMayor(m2, w, h, SW);
+  if (det) det.color = true;
+  return det;
 }
 
 function detectBlanco(source, work = document.createElement('canvas')) {
@@ -445,6 +507,11 @@ function detectBlanco(source, work = document.createElement('canvas')) {
   const thr = Math.max(med + 35, 140);
   const mask = new Uint8Array(w * h);
   for (let j = 0; j < w * h; j++) mask[j] = Y[j] >= thr && sat[j] < 0.28 ? 1 : 0;
+  return cuadMayor(mask, w, h, SW);
+}
+
+// Componente conexa más grande de la máscara, si tiene forma de cuadrilátero lleno
+function cuadMayor(mask, w, h, SW) {
   // componente conexa más grande
   const lab = new Int32Array(w * h); let best = null, id = 0;
   const stack = new Int32Array(w * h);
@@ -477,66 +544,4 @@ function detectBlanco(source, work = document.createElement('canvas')) {
   const side = (a, b) => Math.hypot(corners[a][0] - corners[b][0], corners[a][1] - corners[b][1]);
   const horiz = (side(0, 1) + side(3, 2)) / 2, vert = (side(1, 2) + side(0, 3)) / 2;
   return { corners, landscape: horiz >= vert, fill: best.n / (w * h) };
-}
-
-// Plano del folio en mm según su orientación en la imagen
-// Con marco, las esquinas detectadas son las del marco (a MARCO_MM del borde), pero las coordenadas
-// siguen siendo las del folio entero: así el resto del código no cambia.
-export function a4Plane(det) {
-  const m = det.marco ? MARCO_MM : 0;
-  return det.landscape ? [[m, m], [297 - m, m], [297 - m, 210 - m], [m, 210 - m]] : [[m, m], [210 - m, m], [210 - m, 297 - m], [m, 297 - m]];
-}
-
-// Altura del tablero sin tocar la pantalla: con el folio de pie contra la pata, busca por encima
-// del folio la línea horizontal más marcada y continua (el canto del tablero) entre 45 y 110 cm.
-// Si hay dos líneas fuertes a 1–6 cm (cara de abajo y de arriba del tablero) se queda con la de arriba.
-export function deskEdgeHeight(source, det, work = document.createElement('canvas')) {
-  const SW = source.videoWidth || source.width, SH = source.videoHeight || source.height;
-  if (!det || !SW) return null;
-  const w = 320, h = Math.round(320 * SH / SW), k = w / SW;
-  work.width = w; work.height = h;
-  const g = work.getContext('2d', { willReadFrequently: true });
-  g.drawImage(source, 0, 0, w, h);
-  const d = g.getImageData(0, 0, w, h).data;
-  const Y = new Float32Array(w * h);
-  for (let i = 0, j = 0; j < w * h; i += 4, j++) Y[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-  const H = homography(det.corners, a4Plane(det));
-  const c = det.corners.map(p => [p[0] * k, p[1] * k]);
-  const cx = (c[0][0] + c[1][0] + c[2][0] + c[3][0]) / 4;
-  const ws = Math.abs(c[1][0] - c[0][0]);
-  const x0 = Math.max(2, Math.round(cx - 2.5 * ws)), x1 = Math.min(w - 3, Math.round(cx + 2.5 * ws));
-  const topY = Math.min(c[0][1], c[1][1]);
-  const hAt = y => (297 - applyH(H, [cx / k, y / k])[1]) / 10;
-  const rows = [];
-  for (let y = Math.round(topY) - 2; y >= 3; y--) {
-    const hc = hAt(y);
-    if (hc < 45) continue;
-    if (hc > 110) break;
-    let sum = 0, pos = 0, neg = 0, n = 0;
-    for (let x = x0; x <= x1; x++) {
-      const df = Y[(y + 2) * w + x] - Y[(y - 2) * w + x];
-      sum += df; n++;
-      if (df > 8) pos++; else if (df < -8) neg++;
-    }
-    const agree = Math.abs(pos - neg) / n;
-    rows.push({ y, hc, score: Math.abs(sum / n) * agree, agree });
-  }
-  if (!rows.length) return null;
-  // máximos locales
-  // máximos locales en una ventana de ±3 filas; una meseta cuenta como un solo pico (su centro)
-  const peaks = [];
-  for (let i = 0; i < rows.length; i++) {
-    let isMax = true, j0 = i, j1 = i;
-    for (let j = Math.max(0, i - 3); j <= Math.min(rows.length - 1, i + 3); j++) if (rows[j].score > rows[i].score) { isMax = false; break; }
-    if (!isMax || (peaks.length && i - peaks[peaks.length - 1].i <= 3)) continue;
-    while (j1 + 1 < rows.length && rows[j1 + 1].score === rows[i].score) j1++;
-    const m = rows[(j0 + j1) >> 1];
-    peaks.push({ ...m, i });
-  }
-  peaks.sort((a, b) => b.score - a.score);
-  const best = peaks[0];
-  if (!best || best.score < 4 || best.agree < 0.45) return null;
-  const upper = peaks.find(p => p !== best && p.score >= 0.6 * best.score && p.hc - best.hc >= 1.5 && p.hc - best.hc <= 6);
-  const pick = upper || best;
-  return { cm: pick.hc, y: pick.y / k, score: +best.score.toFixed(1) };
 }

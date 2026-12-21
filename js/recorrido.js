@@ -17,8 +17,8 @@ const FIG = { arriba: 'toma-arriba', silla_vista: 'toma-vista', vuelta: 'toma-vu
 const TOMAS = [
   {
     id: 'arriba', titulo: 'La mesa desde arriba',
-    prep: 'Pon el folio <b>apaisado</b> sobre la mesa, <b>pegado al borde</b> que queda hacia ti, delante del teclado. Ponte de pie detrás de la silla y enfoca la mesa desde arriba.',
-    voz: 'Primera toma. Enfoca la mesa desde arriba. Que se vean el folio, el teclado y la pantalla.'
+    prep: 'Pon el folio o la libreta <b>apaisado</b> sobre la mesa, <b>pegado al borde</b> que queda hacia ti, delante del teclado. Ponte de pie detrás de la silla y enfoca la mesa desde arriba.',
+    voz: 'Primera toma. Enfoca la mesa desde arriba. Que se vean el folio o la libreta, el teclado y la pantalla.'
   },
   {
     id: 'silla_vista', titulo: 'Desde tu silla',
@@ -32,7 +32,7 @@ const TOMAS = [
   },
   {
     id: 'altura', titulo: 'La altura de la mesa',
-    prep: 'Pon el folio <b>de pie</b> contra la pata o el lateral de la mesa, <b>tocando el suelo</b>. Agáchate a un lado y enfoca: que se vean el suelo, el folio y el tablero.',
+    prep: 'Pon el folio o la libreta <b>de pie</b> contra la pata o el lateral de la mesa, <b>tocando el suelo</b>. Agáchate a un lado y enfoca: que se vean el suelo, el folio y el tablero.',
     voz: 'Cuarta toma. Pon el folio de pie contra la pata de la mesa, tocando el suelo, y enfoca la mesa de lado.'
   },
   {
@@ -67,7 +67,7 @@ export function recorrido(el, ctx) {
   const hecha = id => !!(R[id] && R[id].hecho);
   el.innerHTML = `
     <div class="rec-intro">
-      <p>Necesitas <b>el folio A4 con el marco negro</b> (impreso o pintado con rotulador a 1 cm del borde). Son 5 tomas con la cámara; cada una se guarda sola cuando la imagen cumple todo durante 3 segundos. Mientras grabas te haremos algunas preguntas en voz alta: contesta hablando o tocando la respuesta.</p>
+      <p>Necesitas <b>un folio o una libreta de tamaño A4</b>, mejor de color (si es un folio blanco, con el marco negro). Antes de empezar le harás una foto para que la cámara sepa qué buscar. Son 5 tomas con la cámara; cada una se guarda sola cuando la imagen cumple todo durante 3 segundos. Mientras grabas te haremos algunas preguntas en voz alta: contesta hablando o tocando la respuesta.</p>
       <ol class="tomas">${TOMAS.map(t => `<li data-t="${t.id}"><b>${t.titulo}</b> <span class="ok-mark">${hecha(t.id) ? '✅' : (R[t.id] ? '⚠️ falta' : '')}</span></li>`).join('')}</ol>
       <button type="button" id="rstart">${Object.keys(R).length ? '🔁 Repetir el recorrido entero' : '🎥 Empezar el recorrido'}</button>
       <p class="hint">Si una toma tarda más de 30 segundos, pasamos a la siguiente y al final podrás repetirla o contestar unas preguntas.</p>
@@ -83,7 +83,7 @@ export function recorrido(el, ctx) {
         <p class="say"></p>
         <div class="dialogo" hidden></div>
         <div class="ayuda" hidden></div>
-        <div class="row-btns"><button type="button" class="sec small" id="rhelp">❓ ¿Problemas?</button><button type="button" class="sec small" id="rskip">Saltar esta toma</button><button type="button" class="sec small" id="rvoice">🔊 Voz: sí</button><button type="button" class="sec small" id="rstop">Parar</button></div>
+        <div class="row-btns"><button type="button" id="rfoto" hidden>📸 Hacer foto</button><button type="button" class="sec small" id="rseguir" hidden>Seguir igualmente</button><button type="button" class="sec small" id="rhelp">❓ ¿Problemas?</button><button type="button" class="sec small" id="rskip">Saltar esta toma</button><button type="button" class="sec small" id="rvoice">🔊 Voz: sí</button><button type="button" class="sec small" id="rstop">Parar</button></div>
       </div>
     </div>
     <div class="status"></div>
@@ -126,7 +126,7 @@ export function recorrido(el, ctx) {
     window.removeEventListener('deviceorientationabsolute', onTilt);
     if (noise && noise.running) finishNoise();
     if (dlg) { dlg.cancelado = true; dlg.cerrar(); dlg = null; }
-    hablando = false;
+    hablando = false; $('#rfoto').hidden = true; $('#rseguir').hidden = true;
     $('.live').hidden = true; $('.rec-intro').hidden = false;
     document.body.classList.remove('grabando');
     if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -185,10 +185,57 @@ export function recorrido(el, ctx) {
       });
       await dlg.abrir();
       orden = lista; idx = 0; repetidas = new Set(); luxVals = []; qChain = Promise.resolve(); pend = {};
+      const necesita = orden.some(i => ['arriba', 'altura'].includes(TOMAS[i].id));
+      if (necesita && (!state.m.ref || orden.length === TOMAS.length)) { await referencia(); if (!dlg) return; }
       startToma();
     } catch (err) { stopAll(); status(el, 'No se ha podido usar la cámara: ' + esc(err.message), 'warn'); }
   }
   $('#rstart').onclick = () => empezar(TOMAS.map((_, i) => i));
+
+  // Foto inicial del objeto de referencia (folio, libreta…): aprende qué tiene que buscar
+  function referencia() {
+    return new Promise(done => {
+      const SW = video.videoWidth, SH = video.videoHeight;
+      let bw = 0.62, bh = bw * SW * (210 / 297) / SH;
+      if (bh > 0.7) { bw *= 0.7 / bh; bh = 0.7; }
+      const box = { x: (1 - bw) / 2, y: (1 - bh) / 2, w: bw, h: bh };
+      $('.paso').textContent = 'Antes de empezar'; $('.titulo').textContent = 'Tu folio o libreta'; $('.reloj').textContent = '';
+      $('.prep').innerHTML = `<span class="prep-fig">${figure('folio-marco')}</span><span>Pon sobre la mesa el <b>folio o la libreta tamaño A4</b> que vas a usar. Encuádralo <b>dentro del recuadro amarillo</b> y pulsa <b>Hacer foto</b>.</span>`;
+      $('.checks').innerHTML = ''; $('.cross').hidden = true;
+      say('Antes de empezar, encuadra el folio o la libreta dentro del recuadro y pulsa hacer foto.', true);
+      const fb = $('#rfoto'), sb = $('#rseguir');
+      fb.hidden = false; sb.hidden = true;
+      let vivo = true;
+      const pinta = () => {
+        if (!vivo) return;
+        const cw = ov.clientWidth, ch = ov.clientHeight; ov.width = cw; ov.height = ch;
+        const g = ov.getContext('2d'), k = Math.min(cw / SW, ch / SH), ox = (cw - SW * k) / 2, oy = (ch - SH * k) / 2;
+        g.clearRect(0, 0, cw, ch); g.strokeStyle = '#facc15'; g.lineWidth = 4; g.setLineDash([14, 8]);
+        g.strokeRect(ox + box.x * SW * k, oy + box.y * SH * k, box.w * SW * k, box.h * SH * k); g.setLineDash([]);
+        raf = requestAnimationFrame(pinta);
+      };
+      pinta();
+      const acaba = ref => {
+        vivo = false; cancelAnimationFrame(raf); fb.hidden = true; sb.hidden = true;
+        state.m.ref = ref; save(); done();
+      };
+      sb.onclick = () => acaba(state.m.ref || { tipo: 'auto' });
+      fb.onclick = () => {
+        const img = frame();
+        const ref = V.aprendeColor(img, box, work);
+        let msg = '';
+        if (ref.color && ref.sirve) { say('Perfecto, ya sé qué buscar.', true); return acaba(ref); }
+        if (!ref.color) {
+          const m = V.detectMarco(img, work);
+          if (m) { say('Perfecto, folio con marco.', true); return acaba({ tipo: 'marco' }); }
+          if (ref.fondo < 0.12) { say('Perfecto.', true); return acaba({ tipo: 'blanco' }); }
+          msg = 'Es blanco como lo que hay alrededor y no se distingue. Usa una libreta de color, o un folio con el marco negro.';
+        } else if (ref.dentro <= 0.6) msg = 'No lo veo bien. Que quede dentro del recuadro, ocupándolo casi entero, y vuelve a hacer la foto.';
+        else msg = 'Su color se parece mucho a lo que hay alrededor. Prueba con otro de otro color, o ponlo sobre otra superficie.';
+        say(msg, true); sb.hidden = false;
+      };
+    });
+  }
 
   // Preguntas habladas: se guardan en state.m.voz (ROSA) y state.m.dolor (salud, confidencial)
   async function preguntasToma(t) {
@@ -310,20 +357,21 @@ export function recorrido(el, ctx) {
     const add = (ok, msg) => checks.push({ ok, msg });
     const r = { checks };
     if (t.id === 'arriba' || t.id === 'altura') {
-      const det = V.detectA4(video, work);
+      const det = V.detectA4(video, work, state.m.ref);
       r.det = det;
-      if (!det) add(false, 'No veo el folio. Que se vea entero, con el marco negro, sin sombras ni objetos encima.');
-      else if (det.fill < 0.012) add(false, 'El folio se ve muy pequeño. Acércate un poco.');
-      else add(true, 'Folio detectado');
+      if (!det) add(false, 'No veo el folio o la libreta. Que se vea entero, sin sombras ni objetos encima.');
+      else if (det.fill < 0.012) add(false, 'Se ve muy pequeño. Acércate un poco.');
+      else add(true, det.color ? 'Libreta o folio detectado' : 'Folio detectado');
       if (t.id === 'arriba') {
-        if (det && !det.landscape) add(false, 'Gira el folio para que quede apaisado, a lo largo del borde de la mesa.');
+        if (det && !det.landscape) add(false, 'Gíralo para que quede apaisado, a lo largo del borde de la mesa.');
         const dets = objects(now);
         const kb = best(dets, ['keyboard', 'laptop']);
         add(!!kb, kb ? 'Teclado visible' : 'No veo el teclado. Aléjate un poco para que se vea también.');
         if (tilt !== null) add(Math.abs(tilt) < 65, Math.abs(tilt) < 65 ? 'Móvil mirando a la mesa' : 'Inclina el móvil para mirar la mesa desde arriba.');
-        if (det) luxVals.push(Light.meanLinInQuad(video, det.corners, document.createElement('canvas')));
+        // la luz solo se puede medir sobre papel blanco (con un objeto de color no)
+        if (det && !det.color) luxVals.push(Light.meanLinInQuad(video, det.blanco || det.corners, document.createElement('canvas')));
       } else {
-        if (det && det.landscape) add(false, 'Pon el folio de pie, en vertical, tocando el suelo.');
+        if (det && det.landscape) add(false, 'Ponlo de pie, en vertical, tocando el suelo.');
         if (tilt !== null) add(Math.abs(Math.abs(tilt) - 90) < 25, Math.abs(Math.abs(tilt) - 90) < 25 ? 'Móvil recto' : 'Pon el móvil recto, en vertical.');
         if (det) add(det.corners[2][1] < H * 0.92, det.corners[2][1] < H * 0.92 ? 'Se ve el suelo' : 'Baja un poco el móvil para que se vea el suelo bajo el folio.');
         if (det) add(det.corners[0][1] > H * 0.25, det.corners[0][1] > H * 0.25 ? 'Se ve el tablero' : 'Aléjate un poco para que se vea también el tablero de la mesa.');
@@ -434,7 +482,7 @@ export function recorrido(el, ctx) {
     for (let i = 0; i < N_MUESTRAS; i++) {
       if (i) await sleep(220);
       const img = frame();
-      const det = (t.id === 'arriba' || t.id === 'altura') ? V.detectA4(img, work) : null;
+      const det = (t.id === 'arriba' || t.id === 'altura') ? V.detectA4(img, work, state.m.ref) : null;
       list.push({ img, det, tilt, rumbo: rumbo() });
     }
     return list;
