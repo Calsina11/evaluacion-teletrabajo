@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plantilla del folio con marco</title>
+<style>
+@page{size:A4 landscape;margin:0}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#e2e8f0}
+.ayuda{max-width:720px;margin:20px auto;padding:16px 20px;background:#fff;border-radius:12px}
+.ayuda button{font-size:17px;padding:10px 18px;border-radius:10px;border:0;background:#1d4ed8;color:#fff;cursor:pointer}
+.hoja{width:297mm;height:210mm;margin:0 auto 30px;background:#fff;position:relative;box-shadow:0 4px 20px #0003}
+.marco{position:absolute;left:10mm;top:10mm;right:10mm;bottom:10mm;border:6mm solid #000}
+.txt{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#cbd5e1;font-size:12pt}
+@media print{body{background:#fff}.ayuda{display:none}.hoja{margin:0;box-shadow:none}}
+</style></head><body>
+<div class="ayuda">
+  <h2>Plantilla del folio con marco</h2>
+  <p>Imprime esta hoja en un A4 <b>apaisado</b>, a <b>tamaño real (100 %)</b>: en la ventana de imprimir, desactiva «Ajustar a la página» si aparece. El marco tiene que quedar a 1 cm del borde del papel.</p>
+  <button onclick="print()">🖨️ Imprimir</button>
+</div>
+<div class="hoja"><div class="marco"></div><div class="txt">Evaluación del puesto de teletrabajo · folio de referencia<br>No escribas ni pongas nada dentro del marco</div></div>
+</body></html>

@@ -164,11 +164,21 @@ export const ILLUS = {
     <text x="20" y="56" font-size="12" fill="#334155">No lo toques durante la medición</text>`),
 
   // Las 4 tomas del recorrido (para la explicación inicial)
+  'folio-marco': wrap(`
+    <rect x="20" y="22" width="150" height="106" fill="#fff" stroke="#94a3b8"/>
+    <rect x="30" y="32" width="130" height="86" fill="none" stroke="#111" stroke-width="5"/>
+    <path d="M20 140 L30 140" stroke="#dc2626" stroke-width="1.5"/><path d="M20 136 L20 144 M30 136 L30 144" stroke="#dc2626"/>
+    <text x="25" y="154" font-size="10" text-anchor="middle" fill="#dc2626">1 cm</text>
+    <text x="95" y="80" font-size="10" text-anchor="middle" fill="#334155">folio A4</text>
+    <text x="95" y="93" font-size="9" text-anchor="middle" fill="#64748b">(el centro, en blanco)</text>
+    <g transform="rotate(35 200 70)"><rect x="188" y="30" width="16" height="70" rx="4" fill="#111"/><rect x="188" y="30" width="16" height="12" rx="3" fill="#475569"/><polygon points="190,100 202,100 196,112" fill="#111"/></g>
+    <text x="232" y="128" font-size="10" text-anchor="end" fill="#334155">rotulador gordo</text>
+    <text x="232" y="141" font-size="10" text-anchor="end" fill="#334155">trazo de ~5 mm</text>`),
   'toma-arriba': wrap(`
     <polygon points="30,150 210,150 185,70 55,70" fill="${C.desk}" opacity=".85"/>
     <rect x="95" y="74" width="50" height="14" fill="${C.screen}"/>
     <polygon points="80,118 160,118 162,104 78,104" fill="#334155"/>
-    <polygon points="84,148 156,148 154,124 86,124" fill="${C.paper}" stroke="#64748b"/>
+    <polygon points="84,148 156,148 154,124 86,124" fill="${C.paper}" stroke="#64748b"/><polygon points="88,145 152,145 150,127 90,127" fill="none" stroke="#111" stroke-width="2"/>
     <text x="120" y="140" font-size="10" text-anchor="middle" fill="#334155">folio A4</text>
     <rect x="104" y="8" width="32" height="50" rx="5" fill="#0f172a"/><rect x="108" y="13" width="24" height="38" fill="#38bdf8"/>
     <path d="M120 58 L120 66" stroke="#64748b" stroke-dasharray="3 3"/>

@@ -45,7 +45,7 @@ const TOMAS = [
 
 // Ayuda de cada toma (botón «¿Problemas?»)
 const AYUDA = {
-  arriba: ['Sube el móvil hasta que quepan el folio, el teclado y la pantalla.', 'Que el folio se vea entero y blanco: sin sombras fuertes ni objetos encima.', 'Si hay poca luz, enciende la luz de la habitación.'],
+  arriba: ['Comprueba que el folio tiene el marco negro bien marcado y cerrado en las cuatro esquinas.', 'Sube el móvil hasta que quepan el folio, el teclado y la pantalla.', 'Que el folio se vea entero y blanco: sin sombras fuertes ni objetos encima.', 'Si hay poca luz, enciende la luz de la habitación.'],
   silla_vista: ['Siéntate como trabajas normalmente y no te inclines hacia la pantalla.', 'Sube o baja un poco el móvil hasta que la cruz quede sobre el borde de arriba de la pantalla.', 'Si la pantalla se ve muy brillante, inclina un poco el móvil.'],
   vuelta: ['Gira más despacio: una vuelta entera debería durar unos 15 segundos.', 'Sujeta el móvil de pie y a la altura de los ojos.', 'Si tu móvil no detecta el giro, salta esta toma: te preguntaremos por la ventana.'],
   altura: ['El folio tiene que estar de pie y tocando el suelo, pegado a la pata o al lateral de la mesa.', 'Agáchate hasta que veas el suelo, el folio y el tablero a la vez.', 'Si la mesa tiene un faldón que tapa la pata, apoya el folio en la pared de debajo de la mesa.'],
@@ -67,7 +67,7 @@ export function recorrido(el, ctx) {
   const hecha = id => !!(R[id] && R[id].hecho);
   el.innerHTML = `
     <div class="rec-intro">
-      <p>Necesitas <b>un folio A4 blanco</b>. Son 5 tomas con la cámara; cada una se guarda sola cuando la imagen cumple todo durante 3 segundos. Mientras grabas te haremos algunas preguntas en voz alta: contesta hablando o tocando la respuesta.</p>
+      <p>Necesitas <b>el folio A4 con el marco negro</b> (impreso o pintado con rotulador a 1 cm del borde). Son 5 tomas con la cámara; cada una se guarda sola cuando la imagen cumple todo durante 3 segundos. Mientras grabas te haremos algunas preguntas en voz alta: contesta hablando o tocando la respuesta.</p>
       <ol class="tomas">${TOMAS.map(t => `<li data-t="${t.id}"><b>${t.titulo}</b> <span class="ok-mark">${hecha(t.id) ? '✅' : (R[t.id] ? '⚠️ falta' : '')}</span></li>`).join('')}</ol>
       <button type="button" id="rstart">${Object.keys(R).length ? '🔁 Repetir el recorrido entero' : '🎥 Empezar el recorrido'}</button>
       <p class="hint">Si una toma tarda más de 30 segundos, pasamos a la siguiente y al final podrás repetirla o contestar unas preguntas.</p>
@@ -312,7 +312,7 @@ export function recorrido(el, ctx) {
     if (t.id === 'arriba' || t.id === 'altura') {
       const det = V.detectA4(video, work);
       r.det = det;
-      if (!det) add(false, 'No veo el folio. Que se vea entero, sin sombras ni objetos encima.');
+      if (!det) add(false, 'No veo el folio. Que se vea entero, con el marco negro, sin sombras ni objetos encima.');
       else if (det.fill < 0.012) add(false, 'El folio se ve muy pequeño. Acércate un poco.');
       else add(true, 'Folio detectado');
       if (t.id === 'arriba') {

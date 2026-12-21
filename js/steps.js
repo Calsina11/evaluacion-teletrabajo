@@ -11,10 +11,21 @@ export const STEPS = [
     html: `
       <p>Vamos a revisar tu puesto de teletrabajo <b>sin que nadie tenga que ir a tu casa</b>. Son unos <b>10 minutos</b> en tres partes:</p>
       <ol class="plan">
-        <li><b>Prepárate</b> (1 min). Coge el móvil y <b>un folio A4 blanco</b>. Ponte en el sitio donde trabajas, a tu hora habitual, con las luces y persianas como las tienes siempre. Deja el ordenador encendido.</li>
+        <li><b>Prepárate</b> (1 min). Coge el móvil y <b>un folio A4 con un marco negro</b> (mira abajo cómo prepararlo). Ponte en el sitio donde trabajas, a tu hora habitual, con las luces y persianas como las tienes siempre. Deja el ordenador encendido.</li>
         <li><b>Recorrido con la cámara y preguntas por voz</b> (4–5 min). Una voz te irá guiando en 5 tomas y, entre toma y toma, te hará algunas preguntas: contesta hablando, con tus palabras (o tocando la respuesta). Cada toma se hace sola cuando la imagen es buena.</li>
         <li><b>Unas preguntas cortas</b> (3 min) que se contestan tocando.</li>
       </ol>
+      <h3>El folio con marco</h3>
+      <div class="folio-marco">
+        ${figure('folio-marco')}
+        <div>
+          <p>El folio nos sirve de regla. Para que la cámara lo encuentre aunque tu mesa sea blanca, necesita <b>un marco negro</b>:</p>
+          <ul>
+            <li><b>Si tienes impresora:</b> imprime la plantilla a tamaño real (100 %). <a class="btn sec small" href="plantilla.html" target="_blank" rel="noopener">🖨️ Abrir la plantilla</a></li>
+            <li><b>Si no:</b> con un <b>rotulador negro gordo</b> (un boli es demasiado fino), pinta un recuadro a <b>1 cm del borde</b> por los cuatro lados, con un trazo de unos 5 mm. Mejor con regla, que las líneas queden rectas y cerradas en las esquinas.</li>
+          </ul>
+        </div>
+      </div>
       <h3>Las 5 tomas</h3>
       <div class="tomas-ej">
         ${figure('toma-arriba', '1. La mesa desde arriba. Folio apaisado pegado al borde de la mesa, delante del teclado. Ponte de pie detrás de la silla y enfoca hacia abajo.')}
@@ -23,7 +34,7 @@ export const STEPS = [
         ${figure('toma-altura', '4. La altura de la mesa. Pon el folio de pie contra una pata de la mesa, tocando el suelo, y enfoca de lado para que se vea el tablero.')}
         ${figure('toma-silla', '5. La silla. Apártala un poco y enfócala entera de lado, con las ruedas o patas.')}
       </div>
-      <div class="box"><b>Para que salga bien:</b> buena luz, el folio sin sombras ni nada encima, el móvil quieto un segundo en cada toma, y que no haya nadie más hablando cerca (también medimos el ruido). Contesta corto y claro: «un siete», «casi todos los días», «el cuello y las muñecas».</div>
+      <div class="box"><b>Para que salga bien:</b> buena luz, el folio con el marco bien visible, sin sombras ni nada encima, el móvil quieto un segundo en cada toma, y que no haya nadie más hablando cerca (también medimos el ruido). Contesta corto y claro: «un siete», «casi todos los días», «el cuello y las muñecas».</div>
       <div class="box priv"><b>Tu privacidad.</b> Las imágenes, el sonido y tu voz se analizan en tu propio móvil y no se guardan ni se envían: de lo que dices solo se guarda la respuesta (por ejemplo, «cuello, 6 de 10»). A la empresa solo le llega el resultado (apto, apto con mejoras o no apto) y el material que necesitas. Las preguntas de salud solo las ve el servicio de vigilancia de la salud.</div>
       <p class="demo">Prototipo de demostración para un Trabajo de Fin de Grado. No guarda nada en ningún servidor.</p>`,
     questions: [
