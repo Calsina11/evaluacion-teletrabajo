@@ -157,7 +157,12 @@ function render(justCreated = false) {
   $('#progress-label').innerHTML = `Paso ${state.step + 1} de ${STEPS.length} · Código <b>${current}</b> · <button type="button" class="link light" id="salir">Salir</button>`;
   $('#salir').onclick = () => { save(); leave(); };
 
-  if (step.id === 'informe') { main.innerHTML = renderReport(); bindReport(); window.scrollTo(0, 0); return; }
+  if (step.id === 'informe') {
+    main.innerHTML = renderReport(); bindReport(); window.scrollTo(0, 0);
+    const mq = $('#maqueta3d');
+    if (mq) import('./maqueta3d.js').then(M => { const v = M.monta(mq, state.a, state.m); cleanup.push(v.parar); }).catch(e => { console.warn(e); mq.innerHTML = '<p class="small">No se ha podido mostrar la maqueta 3D en este navegador.</p>'; });
+    return;
+  }
 
   main.innerHTML = `
     <h2>${esc(step.title)}</h2>
@@ -963,6 +968,8 @@ function renderReport() {
   const fotosHtml = `<section class="report-part visual">
       <h3>2. Tu puesto en plano</h3>
       <p class="small">Planos dibujados a escala con las medidas de la cámara y tus respuestas. <span style="color:#16a34a">■</span> cumple · <span style="color:#d97706">■</span> mejorable · <span style="color:#dc2626">■</span> no cumple · <span style="color:#94a3b8">■</span> sin medir.</p>
+      <h4>Maqueta 3D: ahora y cómo debería quedar</h4>
+      <div id="maqueta3d" class="maqueta"><p class="small">Cargando la maqueta 3D…</p></div>
       <div class="planos">${planta(dp)}${lateral(dp)}</div>
       ${porMarca}
       ${fotosLista.length ? `<h4>Lo que ha visto la cámara</h4><div class="fotos-grid">${fotosLista.map(k => `<figure class="foto-inf"><img src="${fotos[k].src}" alt="${esc(fotos[k].pie)}"><figcaption>${esc(fotos[k].pie)}</figcaption></figure>`).join('')}</div>` : ''}

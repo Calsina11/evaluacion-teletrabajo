@@ -191,3 +191,12 @@ body.grabando{overflow:hidden}
 .langsw button{background:transparent;color:#fff;border:0;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer;min-height:0;border-radius:0;box-shadow:none}
 .langsw button.on{background:#fff;color:var(--blue)}
 .brand{padding-right:90px}
+/* Maqueta 3D */
+.maqueta{border:1px solid #e2e8f0;border-radius:12px;padding:10px;background:#fff;margin:8px 0 14px}
+.mq-tabs{display:flex;gap:6px;margin-bottom:8px}
+.mq-tabs button{flex:1;background:#eef2f7;color:#1e293b;border:0;border-radius:10px;padding:8px;font-weight:700;min-height:0;box-shadow:none}
+.mq-tabs button.on{background:var(--blue);color:#fff}
+.mq-lienzo{width:100%;border-radius:10px;overflow:hidden;touch-action:none}
+.mq-lienzo canvas{display:block;width:100%!important;height:auto!important}
+.mq-lista{padding-left:20px}.mq-lista li{margin:8px 0}
+.mq-lista .prod{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:6px 8px;margin-top:4px;font-size:14px}
