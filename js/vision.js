@@ -327,7 +327,106 @@ export function liveCheck(live, video, tilt = null) {
 // ---------- 7. Detección automática del folio A4 ----------
 // Busca la mayor región blanca (muy clara y poco saturada) con forma de cuadrilátero.
 // Devuelve las 4 esquinas en píxeles de la fuente, en orden: sup-izq, sup-der, inf-der, inf-izq.
+// Folio con marco negro (impreso con la plantilla o pintado con rotulador a 1 cm del borde).
+// Se busca un anillo oscuro con forma de cuadrilátero y el interior claro: funciona aunque la mesa sea blanca.
+export const MARCO_MM = 10; // distancia del borde exterior del marco al borde del folio
+export function detectMarco(source, work = document.createElement('canvas')) {
+  const SW = source.videoWidth || source.naturalWidth || source.width;
+  const SH = source.videoHeight || source.naturalHeight || source.height;
+  if (!SW || !SH) return null;
+  const w = 480, h = Math.round(480 * SH / SW), N = w * h;
+  work.width = w; work.height = h;
+  const g = work.getContext('2d', { willReadFrequently: true });
+  g.drawImage(source, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  const Y = new Float32Array(N);
+  for (let i = 0, j = 0; j < N; i += 4, j++) Y[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  // media local con imagen integral (umbral adaptativo)
+  const I = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += Y[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + row; } }
+  const r = Math.max(8, Math.round(w / 20));
+  const dark = new Uint8Array(N);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+      const m = (I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+      const v = Y[y * w + x];
+      dark[y * w + x] = v < m - 30 && v < 150 ? 1 : 0;
+    }
+  }
+  const lab = new Int32Array(N), stack = new Int32Array(N);
+  let id = 0, best = null;
+  for (let j = 0; j < N; j++) {
+    if (!dark[j] || lab[j]) continue;
+    id++; let sp = 0; stack[sp++] = j; lab[j] = id;
+    let n = 0, tl = [0, 0, Infinity], br = [0, 0, -Infinity], tr = [0, 0, -Infinity], bl = [0, 0, Infinity], touches = false;
+    while (sp) {
+      const k = stack[--sp], x = k % w, y = (k / w) | 0; n++;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) touches = true;
+      const s1 = x + y, s2 = x - y;
+      if (s1 < tl[2]) tl = [x, y, s1]; if (s1 > br[2]) br = [x, y, s1];
+      if (s2 > tr[2]) tr = [x, y, s2]; if (s2 < bl[2]) bl = [x, y, s2];
+      if (x > 0 && dark[k - 1] && !lab[k - 1]) { lab[k - 1] = id; stack[sp++] = k - 1; }
+      if (x < w - 1 && dark[k + 1] && !lab[k + 1]) { lab[k + 1] = id; stack[sp++] = k + 1; }
+      if (y > 0 && dark[k - w] && !lab[k - w]) { lab[k - w] = id; stack[sp++] = k - w; }
+      if (y < h - 1 && dark[k + w] && !lab[k + w]) { lab[k + w] = id; stack[sp++] = k + w; }
+    }
+    if (touches || n < 80) continue;
+    const q = [tl, tr, br, bl].map(p => [p[0], p[1]]);
+    let A = 0; for (let i = 0; i < 4; i++) { const [x1, y1] = q[i], [x2, y2] = q[(i + 1) % 4]; A += x1 * y2 - x2 * y1; }
+    A = Math.abs(A) / 2;
+    if (A < N * 0.008 || n / A > 0.6 || n / A < 0.02) continue;
+    if (best && A <= best.A) continue;
+    if (!anillo(lab, id, q, w, h)) continue;
+    best = { A, q, n };
+  }
+  if (!best) return null;
+  const k = SW / w;
+  const corners = best.q.map(([x, y]) => [x * k, y * k]);
+  const side = (a, b) => Math.hypot(corners[a][0] - corners[b][0], corners[a][1] - corners[b][1]);
+  const horiz = (side(0, 1) + side(3, 2)) / 2, vert = (side(1, 2) + side(0, 3)) / 2;
+  if (horiz / vert > 3 || vert / horiz > 3) return null;
+  const det = { corners, landscape: horiz >= vert, fill: best.A / N, marco: true };
+  // zona blanca de dentro del marco (para la luz)
+  const Hi = homography(a4Plane(det), corners), L = det.landscape;
+  const m = MARCO_MM + 12;
+  det.blanco = (L ? [[m, m], [297 - m, m], [297 - m, 210 - m], [m, 210 - m]] : [[m, m], [210 - m, m], [210 - m, 297 - m], [m, 297 - m]]).map(p => applyH(Hi, p));
+  return det;
+}
+
+// ¿El componente forma un marco? Los 4 lados oscuros y el centro claro.
+function anillo(lab, id, q, w, h) {
+  const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4;
+  const at = (x, y) => { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < w && y < h && lab[y * w + x] === id; };
+  for (let e = 0; e < 4; e++) {
+    const [x1, y1] = q[e], [x2, y2] = q[(e + 1) % 4];
+    const len = Math.hypot(x2 - x1, y2 - y1); if (len < 15) return false;
+    const reach = Math.max(4, len * 0.08);
+    let hit = 0; const S = 20;
+    for (let i = 1; i < S; i++) {
+      const t = i / S, px = x1 + (x2 - x1) * t, py = y1 + (y2 - y1) * t;
+      const dx = cx - px, dy = cy - py, dl = Math.hypot(dx, dy) || 1;
+      for (let s = 0; s <= reach; s++) if (at(px + dx / dl * s, py + dy / dl * s)) { hit++; break; }
+    }
+    if (hit < (S - 1) * 0.8) return false;
+  }
+  // centro: casi nada del marco
+  let inside = 0, tot = 0;
+  for (let a = 0.3; a <= 0.71; a += 0.1) for (let b = 0.3; b <= 0.71; b += 0.1) {
+    const top = [q[0][0] + (q[1][0] - q[0][0]) * a, q[0][1] + (q[1][1] - q[0][1]) * a];
+    const bot = [q[3][0] + (q[2][0] - q[3][0]) * a, q[3][1] + (q[2][1] - q[3][1]) * a];
+    tot++; if (at(top[0] + (bot[0] - top[0]) * b, top[1] + (bot[1] - top[1]) * b)) inside++;
+  }
+  return inside / tot < 0.1;
+}
+
+// Busca primero el folio con marco; si no lo hay, un folio blanco liso (sirve en mesas oscuras).
 export function detectA4(source, work = document.createElement('canvas')) {
+  return detectMarco(source, work) || detectBlanco(source, work);
+}
+
+function detectBlanco(source, work = document.createElement('canvas')) {
   const SW = source.videoWidth || source.naturalWidth || source.width;
   const SH = source.videoHeight || source.naturalHeight || source.height;
   if (!SW || !SH) return null;
@@ -381,8 +480,11 @@ export function detectA4(source, work = document.createElement('canvas')) {
 }
 
 // Plano del folio en mm según su orientación en la imagen
+// Con marco, las esquinas detectadas son las del marco (a MARCO_MM del borde), pero las coordenadas
+// siguen siendo las del folio entero: así el resto del código no cambia.
 export function a4Plane(det) {
-  return det.landscape ? [[0, 0], [297, 0], [297, 210], [0, 210]] : [[0, 0], [210, 0], [210, 297], [0, 297]];
+  const m = det.marco ? MARCO_MM : 0;
+  return det.landscape ? [[m, m], [297 - m, m], [297 - m, 210 - m], [m, 210 - m]] : [[m, m], [210 - m, m], [210 - m, 297 - m], [m, 297 - m]];
 }
 
 // Altura del tablero sin tocar la pantalla: con el folio de pie contra la pata, busca por encima
