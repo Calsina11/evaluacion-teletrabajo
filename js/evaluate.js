@@ -84,6 +84,7 @@ export function evaluate(a, m = {}) {
   if (vista && vista.ventanaDelante) add('Iluminación', 'ambar', 'Hay una fuente de luz intensa delante del trabajador (probable ventana detrás de la pantalla): deslumbramiento.', 'Facilitar estor o cortina regulable.', 'Girar la mesa para que la ventana quede a un lado.', 'RD 488/1997, anexo 2.c');
   if (state_silla(m)) add('Silla', 'info', `Silla reconocida: ${m.silla.tipoTexto} (detección automática, a confirmar por el técnico).`);
   if (a.s_reposabrazos === 'si' && no(a.s_reposabrazos_reg)) add('Silla', 'info', 'Los reposabrazos no son regulables.');
+  if (!(m.rec && m.rec.arriba && m.rec.arriba.tecladoBorde !== undefined) && a.m_teclado_cm !== undefined) add('Mesa', a.m_teclado_cm >= 10 ? 'ok' : 'ambar', `Teclado a ${a.m_teclado_cm} cm del borde de la mesa (recomendado ≥ 10 cm, dato del trabajador).`, '', a.m_teclado_cm >= 10 ? '' : 'Retirar el teclado hacia el fondo de la mesa.', 'RD 488/1997, anexo 1.c');
   if (m.rec && m.rec.arriba && m.rec.arriba.tecladoBorde !== undefined) add('Mesa', m.rec.arriba.tecladoBorde >= 10 ? 'ok' : 'ambar', `Teclado a ${m.rec.arriba.tecladoBorde} cm del borde de la mesa (recomendado ≥ 10 cm).`, '', m.rec.arriba.tecladoBorde >= 10 ? '' : 'Retirar el teclado hacia el fondo de la mesa.', 'RD 488/1997, anexo 1.c');
 
   // ---------- Postura (foto lateral) ----------

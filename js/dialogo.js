@@ -21,15 +21,11 @@ export const BLOQUES = {
   // Sentado en su silla, después de la toma 2
   sentado: [
     { id: 'pies', texto: 'Ahora que estás sentado como trabajas: ¿apoyas los pies planos en el suelo?', parse: I.siNo, botones: [['si', 'Sí'], ['no', 'No']], di: v => v === 'si' ? 'apoyas los pies' : 'no apoyas los pies' },
-    { id: 'rodillas', texto: 'Las rodillas, ¿te quedan más altas que la cadera, más bajas, o a la misma altura?', parse: t => I.opcion(t, [['altas', /(mas altas|por encima|arriba|altas)/], ['bajas', /(mas bajas|por debajo|abajo|bajas|colgando)/], ['igual', /(igual|misma|parecid|recto|noventa|90)/]]), botones: [['altas', 'Más altas'], ['igual', 'Igual'], ['bajas', 'Más bajas']], di: v => ({ altas: 'rodillas más altas que la cadera', bajas: 'rodillas más bajas que la cadera', igual: 'rodillas a la altura de la cadera' })[v] },
     { id: 'profundidad', texto: 'Échate hacia atrás en el asiento. Entre el borde de la silla y la parte de atrás de tus rodillas, ¿cuánto espacio queda? ¿Unos tres dedos, más, o menos?', parse: t => I.opcion(t, I.OPC.profundidad), botones: [['largo', 'Menos de 3 dedos'], ['ok', 'Unos 3 dedos'], ['corto', 'Más de 3 dedos']], di: v => ({ largo: 'menos de tres dedos', ok: 'unos tres dedos', corto: 'más de tres dedos' })[v] },
     { id: 'codos', texto: 'Con las manos en el teclado, ¿apoyas los codos en los reposabrazos con los hombros relajados?', parse: t => I.opcion(t, I.OPC.codos), botones: [['ok', 'Sí, relajados'], ['altos', 'Subo los hombros'], ['sin_apoyo', 'No los apoyo']], di: v => ({ ok: 'codos apoyados y hombros relajados', altos: 'subes los hombros', sin_apoyo: 'no apoyas los codos' })[v] },
     { id: 'respaldo', texto: '¿Trabajas apoyado en el respaldo, con la zona baja de la espalda bien sujeta?', parse: t => I.opcion(t, I.OPC.respaldo), botones: [['ok', 'Sí'], ['sin_lumbar', 'No me sujeta la zona baja'], ['adelante', 'Voy inclinado hacia delante'], ['reclinado', 'Muy echado hacia atrás']], di: v => ({ ok: 'apoyado en el respaldo', sin_lumbar: 'el respaldo no te sujeta la zona baja', adelante: 'trabajas inclinado hacia delante', reclinado: 'trabajas muy echado hacia atrás' })[v] },
     { id: 'munecas', texto: 'Al escribir, ¿doblas las muñecas hacia arriba o las llevas rectas?', parse: t => I.opcion(t, I.OPC.munecas), botones: [['ok', 'Rectas'], ['dobladas', 'Dobladas hacia arriba']], di: v => v === 'ok' ? 'muñecas rectas' : 'muñecas dobladas' },
     { id: 'raton', texto: '¿El ratón te queda al lado del teclado, o tienes que estirar el brazo para cogerlo?', parse: t => I.opcion(t, I.OPC.raton), botones: [['ok', 'Al lado'], ['lejos', 'Tengo que estirarme']], di: v => v === 'ok' ? 'ratón al lado del teclado' : 'tienes que estirarte para el ratón' },
-    { id: 'girar', texto: 'Para mirar la pantalla, ¿tienes que girar la cabeza hacia un lado?', parse: t => I.opcion(t, I.OPC.girar), botones: [['no', 'No, la tengo de frente'], ['si', 'Sí, la giro']], di: v => v === 'si' ? 'giras la cabeza' : 'pantalla de frente' },
-    { id: 'reflejos', texto: '¿Ves reflejos o brillos en la pantalla?', parse: I.siNo, botones: [['no', 'No'], ['si', 'Sí']], di: v => v === 'si' ? 'hay reflejos' : 'sin reflejos' },
-    { id: 'documentos', texto: '¿Trabajas a menudo con papeles mientras usas el ordenador? Si es así, ¿dónde los pones?', parse: t => I.siNo(t) === 'no' ? 'no' : I.opcion(t, [['atril', /(atril|soporte|porta ?documentos)/], ['sin_atril', /(mesa|encima|al lado|plano|delante|teclado|en las piernas|\bsi\b)/], ['no', /(\bno\b|casi no|nunca|poco)/]]), botones: [['no', 'No uso papeles'], ['sin_atril', 'Sí, sobre la mesa'], ['atril', 'Sí, en un atril']], di: v => ({ no: 'no usas papeles', sin_atril: 'papeles sobre la mesa', atril: 'papeles en un atril' })[v] }
   ]
 };
 
@@ -64,7 +60,10 @@ export class Dialogo {
   // Una pregunta: hasta 2 intentos de voz y luego solo botones. Los botones están siempre visibles.
   async pregunta(texto, parse, botones, { multi = false, intentos = 2 } = {}) {
     this.sel = new Set();
-    const porBoton = new Promise(res => { this.btn = v => res({ boton: true, v }); });
+    this.porVoz = false;
+    const gen = this.gen = (this.gen || 0) + 1;
+    // al tocar un botón se deja de escuchar y se ignora lo que estuviera en marcha
+    const porBoton = new Promise(res => { this.btn = v => { if (this.gen === gen) this.gen++; this.listener && this.listener.cancel(); if ('speechSynthesis' in window) speechSynthesis.cancel(); res({ boton: true, v }); }; });
     let ultimo = '';
     this.pinta({ pregunta: texto, botones, multi });
     const ok = v => v !== null && v !== undefined;
@@ -73,7 +72,7 @@ export class Dialogo {
       if (s && s.boton) return s.v;
       const r = await Promise.race([this.escucha(texto, botones, multi), porBoton]);
       if (r && r.boton) return r.v;
-      if (r && r.texto) { ultimo = r.texto; const v = parse(r.texto); if (ok(v)) return v; }
+      if (r && r.texto) { ultimo = r.texto; const v = parse(r.texto); if (ok(v)) { this.porVoz = true; return v; } }
     }
     if (!this.listener) { const s = await Promise.race([speak(texto).then(() => null), porBoton]); if (s) return s.v; }
     this.pinta({ pregunta: texto, estado: this.listener ? 'Toca la respuesta:' : '', oido: ultimo, botones, multi });
@@ -81,10 +80,11 @@ export class Dialogo {
   }
 
   async escucha(texto, botones, multi) {
+    const gen = this.gen;
     this.pinta({ pregunta: texto, estado: '<span class="mic">🎙️</span> Te escucho…', botones, multi });
     const lvl = this.root.querySelector('.mic');
     const audio = await this.listener.listen({ onLevel: l => { if (lvl) lvl.style.opacity = 0.35 + l * 0.65; } });
-    if (!audio || this.asrOk === false) return null;
+    if (!audio || this.asrOk === false || gen !== this.gen) return null;
     this.pinta({ pregunta: texto, estado: '⏳ Entendiendo…', botones, multi });
     try { return { texto: await transcribe(audio) }; } catch (e) { console.warn(e); return null; }
   }
@@ -107,7 +107,8 @@ export class Dialogo {
       for (let intento = 0; intento < 2; intento++) {
         const v = await this.pregunta(q.texto, q.parse, q.botones);
         dest[q.id] = v;
-        if (await this.confirmar(q.di(v))) break;
+        // solo se confirma lo que se ha entendido por voz; lo tocado en un botón ya es seguro
+        if (!this.porVoz || await this.confirmar(q.di(v))) break;
       }
     }
     this.root.hidden = true;

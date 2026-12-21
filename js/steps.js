@@ -2,6 +2,8 @@
 import { pair, figure } from './illus.js';
 
 const YN = 'yesno';
+// una toma del recorrido no se ha podido hacer (o no se ha hecho)
+const falta = (m, id) => !(m && m.rec && m.rec[id] && m.rec[id].hecho);
 
 export const STEPS = [
   {
@@ -34,9 +36,25 @@ export const STEPS = [
     widgets: ['recorrido']
   },
   {
+    id: 'faltan', title: 'Completa lo que no se ha podido medir', skipIfEmpty: true,
+    why: 'Alguna toma no ha salido. Puedes volver atrás y repetirla con la cámara, o contestarlo aquí a mano.',
+    questions: [
+      { id: 'm_teclado_cm', type: 'number', label: '¿Cuántos centímetros hay desde el borde de la mesa hasta el teclado?', unit: 'cm', min: 0, max: 80, showIf: (a, m) => falta(m, 'arriba') },
+      { id: 'pa_dist', type: 'number', label: 'Sentado como trabajas, ¿a cuántos centímetros quedan tus ojos de la pantalla?', unit: 'cm', min: 15, max: 150, showIf: (a, m) => falta(m, 'arriba') },
+      { id: 'pa_teclado_ext', type: YN, label: '¿Usas un teclado aparte, no el del portátil?', showIf: (a, m) => falta(m, 'arriba') && a.p_equipo !== 'sobremesa' },
+      { id: 'pa_raton_ext', type: YN, label: '¿Usas un ratón aparte?', showIf: (a, m) => falta(m, 'arriba') },
+      { id: 'pa_altura', type: 'radio', label: 'Sentado como trabajas, el borde de arriba de la pantalla queda…', options: [['ojos', 'A la altura de los ojos o un poco por debajo'], ['muy', 'Bastante por debajo: tengo que bajar la cabeza'], ['encima', 'Por encima de los ojos']], showIf: (a, m) => falta(m, 'silla_vista') },
+      { id: 'm_altura', type: 'number', label: 'Altura de la mesa, del suelo al tablero', unit: 'cm', min: 40, max: 120, showIf: (a, m) => falta(m, 'altura') },
+      { id: 's_ruedas', type: YN, label: '¿La silla tiene 5 ruedas o patas?', showIf: (a, m) => falta(m, 'silla') },
+      { id: 's_altura_reg', type: YN, label: '¿Se puede subir y bajar el asiento?', showIf: (a, m) => falta(m, 'silla') },
+      { id: 's_reposabrazos', type: YN, label: '¿Tiene reposabrazos?', showIf: (a, m) => falta(m, 'silla') },
+      { id: 's_lumbar', type: YN, label: '¿El respaldo tiene apoyo para la zona lumbar?', showIf: (a, m) => falta(m, 'silla') }
+    ]
+  },
+  {
     id: 'tu_puesto', title: 'Tu puesto y tu jornada', why: 'Unas preguntas cortas para completar lo que no se ve en la cámara.',
     questions: [
-      { id: 'p_horas', type: 'number', label: '¿Cuántas horas al día pasas delante de la pantalla?', unit: 'h', min: 0, max: 14, ref: 'RD 488/1997', showIf: a => !a._voz },
+      { id: 'p_horas', type: 'number', label: '¿Cuántas horas al día pasas delante de la pantalla?', unit: 'h', min: 0, max: 14, ref: 'RD 488/1997', showIf: (a, m) => !(m && m.voz && m.voz.horas !== undefined) },
       { id: 'p_pct', type: 'radio', label: '¿Qué parte de tu jornada teletrabajas?', options: [['menos30', 'Menos del 30 %'], ['mas30', 'Entre el 30 % y el 100 %']], ref: 'Ley 10/2021, art. 1' },
       { id: 'p_equipo', type: 'radio', label: '¿Con qué equipo trabajas?', options: [['portatil', 'Solo portátil'], ['portatil_monitor', 'Portátil con monitor externo'], ['sobremesa', 'Ordenador de sobremesa']] },
       { id: 'e_tipo', type: 'radio', label: '¿En qué estancia trabajas?', options: [['despacho', 'Despacho o habitación solo para trabajar'], ['dormitorio', 'Dormitorio'], ['salon', 'Salón o comedor'], ['cocina', 'Cocina'], ['otro', 'Otra']] },
@@ -58,7 +76,7 @@ export const STEPS = [
       { id: 'i_flexo', type: YN, label: '¿Tienes una lámpara de mesa para leer documentos?' },
       { id: 'pa_estable', type: YN, label: '¿La imagen de la pantalla se ve estable, sin parpadeos?', ref: 'RD 488/1997, anexo 1.b' },
       { id: 'm_piernas', type: YN, label: '¿Puedes mover las piernas debajo de la mesa sin chocar?', ref: 'RD 488/1997, anexo 1.d' },
-      { id: 's_pies', type: YN, label: 'Sentado como trabajas, ¿tienes los pies apoyados en el suelo?', ref: 'RD 488/1997, anexo 1.e', showIf: a => !a._voz },
+      { id: 's_pies', type: YN, label: 'Sentado como trabajas, ¿tienes los pies apoyados en el suelo?', ref: 'RD 488/1997, anexo 1.e', showIf: (a, m) => !(m && m.voz && m.voz.pies) },
       { id: 'e_espacio_silla', type: YN, label: '¿Puedes echar la silla atrás y levantarte sin chocar con nada?', ref: 'RD 486/1997, anexo I' },
       { id: 'r_molesta', type: 'scale', label: '¿Cuánto te molesta el ruido para concentrarte?', min: 1, max: 5, labels: ['Nada', 'Muchísimo'] },
       { id: 'r_llamadas', type: YN, label: '¿El ruido te impide hacer llamadas o videollamadas con normalidad?', invert: true },

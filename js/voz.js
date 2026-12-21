@@ -59,8 +59,13 @@ export class Listener {
     this.stream && this.stream.getTracks().forEach(t => t.stop());
     this.ctx && this.ctx.close();
   }
+  // Deja de escuchar (p. ej. porque han contestado con un botón)
+  cancel() { this.onBlock = null; const r = this._res; this._res = null; r && r(null); }
   listen({ maxMs = 14000, waitMs = 7000, silenceMs = 1300, onLevel } = {}) {
-    return new Promise(resolve => {
+    this.cancel();
+    return new Promise(res => {
+      const resolve = v => { if (this._res === res) this._res = null; res(v); };
+      this._res = res;
       const sr = this.ctx.sampleRate, chunks = [];
       let floor = null, speaking = false, lastVoice = 0, t = 0, started = 0;
       this.onBlock = data => {

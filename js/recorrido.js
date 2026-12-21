@@ -33,7 +33,7 @@ const TOMAS = [
   {
     id: 'altura', titulo: 'La altura de la mesa',
     prep: 'Pon el folio <b>de pie</b> contra la pata o el lateral de la mesa, <b>tocando el suelo</b>. Agáchate a un lado y enfoca: que se vean el suelo, el folio y el tablero.',
-    voz: 'Tercera toma. Pon el folio de pie contra la pata de la mesa, tocando el suelo, y enfoca la mesa de lado.'
+    voz: 'Cuarta toma. Pon el folio de pie contra la pata de la mesa, tocando el suelo, y enfoca la mesa de lado.'
   },
   {
     id: 'silla', titulo: 'La silla',
@@ -42,24 +42,49 @@ const TOMAS = [
   }
 ];
 
+
+// Ayuda de cada toma (botón «¿Problemas?»)
+const AYUDA = {
+  arriba: ['Sube el móvil hasta que quepan el folio, el teclado y la pantalla.', 'Que el folio se vea entero y blanco: sin sombras fuertes ni objetos encima.', 'Si hay poca luz, enciende la luz de la habitación.'],
+  silla_vista: ['Siéntate como trabajas normalmente y no te inclines hacia la pantalla.', 'Sube o baja un poco el móvil hasta que la cruz quede sobre el borde de arriba de la pantalla.', 'Si la pantalla se ve muy brillante, inclina un poco el móvil.'],
+  vuelta: ['Gira más despacio: una vuelta entera debería durar unos 15 segundos.', 'Sujeta el móvil de pie y a la altura de los ojos.', 'Si tu móvil no detecta el giro, salta esta toma: te preguntaremos por la ventana.'],
+  altura: ['El folio tiene que estar de pie y tocando el suelo, pegado a la pata o al lateral de la mesa.', 'Agáchate hasta que veas el suelo, el folio y el tablero a la vez.', 'Si la mesa tiene un faldón que tapa la pata, apoya el folio en la pared de debajo de la mesa.'],
+  silla: ['Aléjate un poco: tiene que verse la silla entera, de las ruedas al respaldo.', 'Enfócala de lado, no de frente.', 'Quita la chaqueta u objetos que la tapen.']
+};
+
+// Preguntas habladas que se hacen mientras se graba cada toma (solo las imprescindibles para ROSA y salud)
+const PREG = { arriba: ['horas', 'seguido'], silla_vista: ['pies', 'profundidad', 'codos', 'respaldo', 'munecas', 'raton'], vuelta: ['telefono'], silla: 'dolor' };
+const TODAS = Object.fromEntries(Object.values(BLOQUES).flat().map(q => [q.id, q]));
+
+const LIMITE_MS = 30000;  // tiempo máximo de cámara por toma
+const MANTENER_MS = 3000; // todo en verde durante 3 s antes de dar la toma por buena
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
 export function recorrido(el, ctx) {
-  const { state, save, status, esc, cleanup, setAnswer } = ctx;
+  const { state, save, status, esc, cleanup } = ctx;
   state.m.rec ||= {};
   const R = state.m.rec;
+  const hecha = id => !!(R[id] && R[id].hecho);
   el.innerHTML = `
     <div class="rec-intro">
-      <p>Necesitas <b>un folio A4 blanco</b>. Son 5 tomas guiadas por voz y se hacen solas cuando la imagen es buena. Mientras tanto medimos el ruido y la luz.</p>
-      <ol class="tomas">${TOMAS.map(t => `<li data-t="${t.id}"><b>${t.titulo}</b> <span class="ok-mark">${R[t.id] ? '✅' : ''}</span></li>`).join('')}</ol>
-      <button type="button" id="rstart">${Object.keys(R).length ? '🔁 Repetir el recorrido' : '🎥 Empezar el recorrido'}</button>
-      <p class="hint">Si una toma no sale, puedes saltarla. Al final verás lo que se ha detectado.</p>
+      <p>Necesitas <b>un folio A4 blanco</b>. Son 5 tomas con la cámara; cada una se guarda sola cuando la imagen cumple todo durante 3 segundos. Mientras grabas te haremos algunas preguntas en voz alta: contesta hablando o tocando la respuesta.</p>
+      <ol class="tomas">${TOMAS.map(t => `<li data-t="${t.id}"><b>${t.titulo}</b> <span class="ok-mark">${hecha(t.id) ? '✅' : (R[t.id] ? '⚠️ falta' : '')}</span></li>`).join('')}</ol>
+      <button type="button" id="rstart">${Object.keys(R).length ? '🔁 Repetir el recorrido entero' : '🎥 Empezar el recorrido'}</button>
+      <p class="hint">Si una toma tarda más de 30 segundos, pasamos a la siguiente y al final podrás repetirla o contestar unas preguntas.</p>
     </div>
     <div class="live" hidden>
-      <div class="toma-head"><span class="paso"></span><b class="titulo"></b></div>
-      <div class="prep"></div>
-      <div class="dialogo" hidden></div>
-      <div class="cam"><video playsinline muted></video><canvas class="overlay"></canvas><div class="cross" hidden>+</div></div>
-      <ul class="checks"></ul><p class="say"></p>
-      <div class="row-btns"><button type="button" class="sec small" id="rskip">Saltar esta toma</button><button type="button" class="sec small" id="rvoice">🔊 Voz: sí</button><button type="button" class="sec small" id="rstop">Parar</button></div>
+      <div class="live-cam"><video playsinline muted></video><canvas class="overlay"></canvas><div class="cross" hidden>+</div>
+        <div class="cam-top"><span class="paso"></span><b class="titulo"></b><span class="reloj"></span></div>
+        <div class="hold" hidden></div>
+      </div>
+      <div class="live-panel">
+        <div class="prep"></div>
+        <ul class="checks"></ul>
+        <p class="say"></p>
+        <div class="dialogo" hidden></div>
+        <div class="ayuda" hidden></div>
+        <div class="row-btns"><button type="button" class="sec small" id="rhelp">❓ ¿Problemas?</button><button type="button" class="sec small" id="rskip">Saltar esta toma</button><button type="button" class="sec small" id="rvoice">🔊 Voz: sí</button><button type="button" class="sec small" id="rstop">Parar</button></div>
+      </div>
     </div>
     <div class="status"></div>
     <div class="tapzone"><canvas class="out" hidden></canvas></div>
@@ -69,17 +94,20 @@ export function recorrido(el, ctx) {
   const video = $('video'), ov = $('canvas.overlay'), out = $('canvas.out');
   const work = document.createElement('canvas');
   let stream, running = false, raf, idx = 0, voice = true, lastSaid = '', lastSayT = 0, tilt = null, ori = null, oriAbs = false, oriT = 0, vuelta = null, rumboPantalla = null, live = null, noise = null, speaking = false;
-  let luxVals = [], repetidas = new Set(), dlg = null;
+  let luxVals = [], repetidas = new Set(), dlg = null, hablando = false, orden = [], tok = null, qChain = Promise.resolve(), pend = {};
+  const cur = () => TOMAS[orden[idx]];
+  const aviso = msg => { $('.say').textContent = msg; };
 
-  const say = msg => {
+  // Indicaciones de la cámara. Mientras hay una pregunta en marcha solo se escriben, no se dicen.
+  const say = (msg, forzar = false) => {
     $('.say').textContent = msg;
     const now = performance.now();
-    if (!voice || !('speechSynthesis' in window)) return;
-    if ((msg === lastSaid && now - lastSayT < 7000) || now - lastSayT < 2800) return;
+    if (!voice || !('speechSynthesis' in window) || hablando) return;
+    if (!forzar && ((msg === lastSaid && now - lastSayT < 7000) || now - lastSayT < 2800)) return;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(msg); u.lang = 'es-ES';
     u.onstart = () => { speaking = true; if (noise) noise.paused = true; };
-    u.onend = () => { speaking = false; setTimeout(() => { if (noise && !speaking) noise.paused = false; }, 400); };
+    u.onend = () => { speaking = false; setTimeout(() => { if (noise && !speaking && !hablando) noise.paused = false; }, 400); };
     speechSynthesis.speak(u);
     lastSaid = msg; lastSayT = now;
   };
@@ -92,13 +120,15 @@ export function recorrido(el, ctx) {
   const rumbo = () => ori && performance.now() - oriT < 1500 ? VT.cameraHeading(ori.a, ori.b, ori.g) : null;
 
   const stopAll = () => {
-    running = false; cancelAnimationFrame(raf);
-    stream && stream.getTracks().forEach(t => t.stop());
+    running = false; cancelAnimationFrame(raf); tok = null;
+    stream && stream.getTracks().forEach(t => t.stop()); stream = null;
     window.removeEventListener('deviceorientation', onTilt);
     window.removeEventListener('deviceorientationabsolute', onTilt);
     if (noise && noise.running) finishNoise();
     if (dlg) { dlg.cancelado = true; dlg.cerrar(); dlg = null; }
+    hablando = false;
     $('.live').hidden = true; $('.rec-intro').hidden = false;
+    document.body.classList.remove('grabando');
     if ('speechSynthesis' in window) speechSynthesis.cancel();
   };
   cleanup.push(stopAll);
@@ -114,11 +144,26 @@ export function recorrido(el, ctx) {
     }
   };
 
+  const marca = (id, txt) => { const s = el.querySelector(`.tomas li[data-t="${id}"] .ok-mark`); if (s) s.textContent = txt; };
+  // Deja constancia de que falta una toma (si no estaba ya hecha de antes)
+  const marcaFalta = (t, motivo) => { if (!hecha(t.id)) { R[t.id] = { hecho: false, motivo }; marca(t.id, '⚠️ falta'); } save(); };
+
   $('#rvoice').onclick = e => { voice = !voice; setVoice(voice); e.target.textContent = voice ? '🔊 Voz: sí' : '🔇 Voz: no'; if (!voice) speechSynthesis.cancel(); };
   $('#rstop').onclick = () => { stopAll(); summary(); };
-  $('#rskip').onclick = () => { if (!running) return; running = false; cancelAnimationFrame(raf); next(); };
+  $('#rskip').onclick = () => {
+    const k = tok; if (!k || k.capt) return;
+    running = false; cancelAnimationFrame(raf);
+    marcaFalta(k.t, 'saltada'); k.capt = true; fin(k);
+  };
+  $('#rhelp').onclick = () => {
+    const t = cur(), box = $('.ayuda'); if (!t) return;
+    if (!box.hidden) { box.hidden = true; return; }
+    box.innerHTML = `<b>Si no sale:</b><ul>${AYUDA[t.id].map(x => `<li>${x}</li>`).join('')}</ul>
+      <p>Si aun así no hay manera, pulsa <b>Saltar esta toma</b>: al final podrás repetirla o contestar unas preguntas en su lugar.</p>`;
+    box.hidden = false;
+  };
 
-  $('#rstart').onclick = async () => {
+  async function empezar(lista) {
     try {
       if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { try { await DeviceOrientationEvent.requestPermission(); } catch { } }
       window.addEventListener('deviceorientation', onTilt);
@@ -126,68 +171,100 @@ export function recorrido(el, ctx) {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } }, audio: false });
       video.srcObject = stream; await video.play();
       $('.rec-intro').hidden = true; $('.live').hidden = false; out.hidden = true; $('.res').innerHTML = '';
-      status(el, 'Preparando el análisis de imagen…');
-      live = await V.createLive();
+      document.body.classList.add('grabando');
+      $('.prep').innerHTML = ''; $('.checks').innerHTML = ''; $('.paso').textContent = ''; $('.titulo').textContent = 'Preparando la cámara…';
+      aviso('Cargando el análisis de imagen, un momento…');
+      live ||= await V.createLive();
       preloadClip().catch(e => console.warn(e)); // se carga en segundo plano para la toma de la silla
-      status(el, '');
       // ruido en segundo plano durante todo el recorrido
       try { noise = new Noise.NoiseMeter({}); await noise.start(); } catch (e) { noise = null; console.warn('Sin micrófono', e); }
       if ('wakeLock' in navigator) try { const wl = await navigator.wakeLock.request('screen'); cleanup.push(() => wl.release()); } catch { }
       dlg = new Dialogo($('.dialogo'), {
-        onStart: () => { running = false; cancelAnimationFrame(raf); $('.live').classList.add('hablando'); if (noise) noise.paused = true; },
-        onEnd: () => { $('.live').classList.remove('hablando'); if (noise) noise.paused = false; }
+        onStart: () => { hablando = true; if (noise) noise.paused = true; },
+        onEnd: () => { hablando = false; if (noise) noise.paused = false; }
       });
       await dlg.abrir();
-      idx = 0; repetidas = new Set(); luxVals = [];
-      await preguntas('jornada');
+      orden = lista; idx = 0; repetidas = new Set(); luxVals = []; qChain = Promise.resolve(); pend = {};
       startToma();
-    } catch (err) { status(el, 'No se ha podido usar la cámara: ' + esc(err.message), 'warn'); stopAll(); }
-  };
+    } catch (err) { stopAll(); status(el, 'No se ha podido usar la cámara: ' + esc(err.message), 'warn'); }
+  }
+  $('#rstart').onclick = () => empezar(TOMAS.map((_, i) => i));
 
   // Preguntas habladas: se guardan en state.m.voz (ROSA) y state.m.dolor (salud, confidencial)
-  async function preguntas(cual) {
-    if (!dlg) return;
+  async function preguntasToma(t) {
+    const p = PREG[t.id];
+    if (!p || !dlg) return;
+    // primero se deja terminar la indicación de la toma
+    await sleep(700);
+    for (let i = 0; i < 40 && 'speechSynthesis' in window && speechSynthesis.speaking; i++) await sleep(200);
+    if (!dlg || dlg.cancelado) return;
     state.m.voz = state.m.voz || {};
-    if (cual === 'dolor') {
+    if (p === 'dolor') {
       if (state.m.dolor) return;
-      state.m.dolor = {};
-      await dlg.dolor(state.m.dolor);
-      dolorACampos(state.m.dolor, state.a);
+      const d = {};
+      await dlg.dolor(d);
+      if (dlg && !dlg.cancelado) { state.m.dolor = d; dolorACampos(d, state.a); }
     } else {
-      const falta = BLOQUES[cual].filter(q => state.m.voz[q.id] === undefined);
+      const falta = p.filter(id => state.m.voz[id] === undefined).map(id => TODAS[id]);
       if (!falta.length) return;
-      $('.paso').textContent = ''; $('.titulo').textContent = cual === 'sentado' ? 'Unas preguntas, sentado como trabajas' : 'Unas preguntas antes de empezar';
       await dlg.bloque(falta, state.m.voz);
-      state.a._voz = true;
       if (state.m.voz.horas !== undefined) state.a.p_horas = state.m.voz.horas;
       if (state.m.voz.pies) state.a.s_pies = state.m.voz.pies;
     }
     save();
   }
 
-  const next = async () => {
-    idx++;
-    if (TOMAS[idx - 1] && TOMAS[idx - 1].id === 'vuelta') await preguntas('sentado');
-    if (!dlg) return; // se ha parado
-    if (idx >= TOMAS.length) {
-      await preguntas('dolor');
-      stopAll(); summary(); say('Recorrido terminado. Gracias.'); return;
+  // Una toma termina cuando la cámara ha acabado (bien, por tiempo o saltada) y sus preguntas están contestadas
+  function fin(k) {
+    if (k !== tok) return;
+    if (k.capt && k.q) { tok = null; next(); }
+    else if (k.capt) {
+      $('.checks').innerHTML = ''; $('.reloj').textContent = ''; $('.hold').hidden = true;
+      $('.prep').innerHTML = hecha(k.t.id) ? '<b>✅ Toma hecha.</b> Contesta las preguntas y seguimos.' : '<b>Esta toma queda pendiente.</b> Contesta las preguntas y seguimos.';
     }
+  }
+
+  const next = () => {
+    idx++;
+    if (!dlg) return; // se ha parado
+    if (idx >= orden.length) { stopAll(); summary(); say('Recorrido terminado. Gracias.', true); return; }
     startToma();
   };
 
   function startToma() {
-    const t = TOMAS[idx];
+    const t = cur();
+    const k = tok = { t, capt: false, q: false };
     if (t.id === 'vuelta') vuelta = null;
-    $('.paso').textContent = `Toma ${idx + 1} de ${TOMAS.length} · `;
+    $('.paso').textContent = `Toma ${idx + 1} de ${orden.length}`;
     $('.titulo').textContent = t.titulo;
     $('.prep').innerHTML = `<span class="prep-fig">${figure(FIG[t.id])}</span><span>${t.prep}</span>`;
+    $('.ayuda').hidden = true; $('.hold').hidden = true;
     $('.cross').hidden = t.id !== 'silla_vista';
-    lastSaid = ''; lastSayT = 0; say(t.voz);
+    lastSaid = ''; lastSayT = 0; say(t.voz, true);
+    // las preguntas van en cola: nunca se pisan dos bloques
+    if (!pend[t.id]) pend[t.id] = qChain = qChain.then(() => preguntasToma(t)).catch(e => console.warn(e));
+    pend[t.id].then(() => { k.q = true; fin(k); });
+    camara(k);
+  }
+
+  function camara(k) {
+    const t = k.t;
     running = true;
-    let okSince = 0, lastT = 0, prev = null;
+    let okSince = 0, lastT = 0, prev = null, usado = 0, antes = performance.now();
+    const hold = t.id === 'vuelta' ? 300 : MANTENER_MS;
     const loop = now => {
-      if (!running) return;
+      if (!running || tok !== k) return;
+      // el tiempo solo corre mientras no hay una pregunta en marcha
+      if (!hablando) usado += now - antes;
+      antes = now;
+      const queda = Math.max(0, Math.ceil((LIMITE_MS - usado) / 1000));
+      $('.reloj').textContent = `⏱ ${queda} s`;
+      if (usado > LIMITE_MS) {
+        running = false;
+        marcaFalta(t, 'tiempo');
+        say('Esta toma no ha salido. Pasamos a la siguiente y luego la completamos.', true);
+        k.capt = true; fin(k); return;
+      }
       if (now - lastT > 300 && video.readyState >= 2) {
         lastT = now;
         const r = check(t, now, prev);
@@ -195,14 +272,19 @@ export function recorrido(el, ctx) {
         $('.checks').innerHTML = r.checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✅' : '⬜'} ${esc(c.msg)}</li>`).join('');
         drawOverlay(r);
         const fail = r.checks.find(c => !c.ok);
-        if (fail) { okSince = 0; if (now - lastSayT > 3500) say(fail.msg); }
+        if (fail) { okSince = 0; $('.hold').hidden = true; if (now - lastSayT > 3500) say(fail.msg); }
         else {
           okSince ||= now;
-          if (now - okSince > (t.id === 'vuelta' ? 300 : 1200)) {
+          const falta = hold - (now - okSince);
+          if (t.id !== 'vuelta') { $('.hold').hidden = false; $('.hold').textContent = falta > 0 ? `No te muevas… ${Math.ceil(falta / 1000)}` : '📸'; }
+          if (falta <= 0) {
             running = false;
             capture(t, r).then(ok => {
-              if (ok || repetidas.has(t.id)) { if (!ok) R[t.id] = { hecho: false, motivo: 'medida no fiable' }; next(); }
-              else { repetidas.add(t.id); say('Esta medida no ha salido bien. Vamos a repetirla.'); setTimeout(startToma, 2500); }
+              if (tok !== k) return;
+              $('.hold').hidden = true;
+              if (ok) { k.capt = true; say(t.id === 'silla' ? 'Toma hecha.' : 'Toma hecha.', false); fin(k); }
+              else if (repetidas.has(t.id)) { marcaFalta(t, 'medida no fiable'); k.capt = true; fin(k); }
+              else { repetidas.add(t.id); say('Esta medida no ha salido bien. Vamos a repetirla.', true); setTimeout(() => { if (tok === k) camara(k); }, 2500); }
             });
             return;
           }
@@ -301,23 +383,29 @@ export function recorrido(el, ctx) {
     return r;
   }
 
+  // El vídeo se muestra entero (object-fit: contain): se calcula dónde cae dentro del recuadro
   function drawOverlay(r) {
-    ov.width = video.clientWidth; ov.height = video.clientHeight;
-    const g = ov.getContext('2d'), k = ov.width / video.videoWidth;
-    g.clearRect(0, 0, ov.width, ov.height);
+    const cw = ov.clientWidth, ch = ov.clientHeight;
+    ov.width = cw; ov.height = ch;
+    const g = ov.getContext('2d'), k = Math.min(cw / video.videoWidth, ch / video.videoHeight);
+    const ox = (cw - video.videoWidth * k) / 2, oy = (ch - video.videoHeight * k) / 2;
+    g.clearRect(0, 0, cw, ch);
+    g.save(); g.translate(ox, oy);
     g.lineWidth = 3;
     if (r.det) { g.strokeStyle = '#22c55e'; g.beginPath(); r.det.corners.forEach((c, i) => i ? g.lineTo(c[0] * k, c[1] * k) : g.moveTo(c[0] * k, c[1] * k)); g.closePath(); g.stroke(); }
+    const box = r.screen || r.chair;
+    if (box) { g.strokeStyle = '#3b82f6'; g.strokeRect(box.originX * k, box.originY * k, box.width * k, box.height * k); }
+    g.restore();
     if (r.vuelta) {
-      const cx = ov.width / 2, cy = ov.height / 2, R = Math.min(cx, cy) * 0.6;
+      const cx = cw / 2, cy = ch / 2, Rr = Math.min(cx, cy) * 0.6;
       g.lineWidth = 10;
       for (let b = 0; b < 24; b++) {
         g.strokeStyle = r.vuelta.bins.has(b) ? '#22c55e' : 'rgba(255,255,255,.35)';
-        g.beginPath(); g.arc(cx, cy, R, (b * 15 - 90) * Math.PI / 180, ((b + 1) * 15 - 91) * Math.PI / 180); g.stroke();
+        g.beginPath(); g.arc(cx, cy, Rr, (b * 15 - 90) * Math.PI / 180, ((b + 1) * 15 - 91) * Math.PI / 180); g.stroke();
       }
     }
-    const box = r.screen || r.chair;
-    if (box) { g.strokeStyle = '#3b82f6'; g.strokeRect(box.originX * k, box.originY * k, box.width * k, box.height * k); }
   }
+
 
   function frame() {
     const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
@@ -355,7 +443,7 @@ export function recorrido(el, ctx) {
   // Devuelve true si la toma es válida; false si algo ha salido muy exagerado (se repite).
   async function capture(t, r) {
     say(t.id === 'vuelta' ? 'Muy bien.' : 'Quieto un segundo…');
-    status(el, 'Midiendo…');
+    aviso('Midiendo…');
     let ok = true;
     try {
       const S = await muestras(t);
@@ -365,7 +453,7 @@ export function recorrido(el, ctx) {
       else if (t.id === 'altura') ok = capAltura(S);
       else if (t.id === 'silla') ok = await capSilla(S, r.chair);
     } catch (e) { console.warn(e); }
-    status(el, '');
+    aviso('');
     if (ok) {
       R[t.id] = R[t.id] || { hecho: true };
       el.querySelector(`.tomas li[data-t="${t.id}"] .ok-mark`).textContent = '✅';
@@ -539,7 +627,7 @@ export function recorrido(el, ctx) {
   async function capVuelta() {
     const v = vuelta; vuelta = null;
     if (!v) return true;
-    status(el, 'Buscando ventanas…');
+    aviso('Buscando ventanas…');
     const sect = [];
     for (const s of v.sect) {
       if (!s) { sect.push(null); continue; }
@@ -547,7 +635,7 @@ export function recorrido(el, ctx) {
       try { clip = (await classify(s.img, null, ['escena'])).escena.probs; } catch (e) { console.warn(e); }
       sect.push({ h: s.h, p: VT.pVentana(clip, s.luz), escena: clip && Object.entries(clip).sort((a, b) => b[1] - a[1])[0][0] });
     }
-    status(el, '');
+    aviso('');
     if (rumboPantalla === null && R.silla_vista && R.silla_vista.rumboPantalla !== undefined) rumboPantalla = R.silla_vista.rumboPantalla;
     const an = VT.analizar(sect, rumboPantalla);
     const res = { hecho: true, cobertura: +v.cobertura().toFixed(2), ventanas: an.ventanas, posicion: an.posicion, sinPantalla: rumboPantalla === null, sectores: sect.map(x => x && { h: Math.round(x.h), p: +x.p.toFixed(2), escena: x.escena }) };
@@ -567,12 +655,12 @@ export function recorrido(el, ctx) {
   }
 
   async function capSilla(S, box) {
-    status(el, 'Analizando la silla…');
+    aviso('Analizando la silla…');
     const groups = ['tipo', 'reposabrazos', 'reposabrazos_reg', 'respaldo', 'lumbar', 'tapizado'];
     const list = [];
     for (const s of [S[0], S[S.length >> 1], S[S.length - 1]]) list.push(await classify(s.img, box, groups));
     const cl = averageProbs(list);
-    status(el, '');
+    aviso('');
     const res = { hecho: true, ...Object.fromEntries(Object.entries(cl).map(([k, v]) => [k, { label: v.label, p: +v.p.toFixed(2) }])) };
     const tipo = cl.tipo.label, oficina = tipo === 'oficina' || tipo === 'gaming';
     const conf = x => x.p >= 0.45;
@@ -598,11 +686,22 @@ export function recorrido(el, ctx) {
     return true;
   }
 
+
   function summary() {
-    const fallo = TOMAS.filter(t => !R[t.id] || R[t.id].hecho === false);
-    $('.res').innerHTML = `<h4>${fallo.length ? 'Recorrido terminado' : '✅ Recorrido completado'}</h4>
-      <p>${fallo.length ? `No se ha podido medir: ${fallo.map(t => t.titulo.toLowerCase()).join(', ')}. No pasa nada: el técnico lo valorará. Si quieres, puedes repetir el recorrido.` : 'Ya tenemos todas las medidas.'} Pulsa <b>Siguiente</b> para las preguntas.</p>`;
+    const fallo = TOMAS.map((t, i) => [t, i]).filter(([t]) => !hecha(t.id));
+    TOMAS.forEach(t => marca(t.id, hecha(t.id) ? '✅' : (R[t.id] ? '⚠️ falta' : '')));
+    const algo = TOMAS.some(t => R[t.id]);
+    if (!algo) { $('.res').innerHTML = ''; return; }
+    $('.res').innerHTML = fallo.length
+      ? `<div class="faltan-box"><h4>Faltan ${fallo.length} ${fallo.length === 1 ? 'toma' : 'tomas'}</h4>
+          <p>No se ha podido medir: <b>${fallo.map(([t]) => t.titulo.toLowerCase()).join(', ')}</b>. Puedes repetirlas con la cámara o contestar unas preguntas en su lugar.</p>
+          <div class="row-btns"><button type="button" id="rrepite">🎥 Repetir con la cámara las que faltan</button><button type="button" class="sec" id="rmano">✍️ Contestar a mano</button></div></div>`
+      : `<h4>✅ Recorrido completado</h4><p>Ya tenemos todas las medidas. Pulsa <b>Siguiente</b>.</p>`;
+    if (fallo.length) {
+      $('#rrepite').onclick = () => empezar(fallo.map(([, i]) => i));
+      $('#rmano').onclick = () => { const b = document.querySelector('#next'); if (b) b.click(); };
+    }
     save();
   }
-  if (Object.keys(R).length) summary();
+  summary();
 }

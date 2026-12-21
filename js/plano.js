@@ -20,7 +20,7 @@ export function datosPlano(a = {}, m = {}) {
   const d = {
     mesa: a.m_altura ?? null,
     ancho: a.m_ancho ?? null, fondo: a.m_fondo ?? null,
-    teclado: rec.arriba && rec.arriba.tecladoBorde !== undefined ? rec.arriba.tecladoBorde : null,
+    teclado: rec.arriba && rec.arriba.tecladoBorde !== undefined ? rec.arriba.tecladoBorde : (a.m_teclado_cm ?? null),
     dist: a.pa_dist ?? null,
     gaze: g ?? null,
     asiento: a.s_asiento_alt ?? null,

@@ -179,7 +179,7 @@ function render(justCreated = false) {
   window.scrollTo(0, 0);
 }
 
-function visible(q) { return !q.showIf || q.showIf(state.a); }
+function visible(q) { return !q.showIf || q.showIf(state.a, state.m); }
 
 function renderQ(q) {
   if (!visible(q)) return '';
@@ -268,7 +268,13 @@ function next(step) {
   go(state.step + 1);
 }
 
-function go(i) { state.step = Math.max(0, Math.min(STEPS.length - 1, i)); save(); render(); }
+function go(i) {
+  const dir = i >= state.step ? 1 : -1;
+  i = Math.max(0, Math.min(STEPS.length - 1, i));
+  // los pasos marcados como skipIfEmpty se saltan si no tienen ninguna pregunta visible
+  while (STEPS[i] && STEPS[i].skipIfEmpty && !STEPS[i].questions.some(visible) && i > 0 && i < STEPS.length - 1) i += dir;
+  state.step = i; save(); render();
+}
 
 let confirmed = new Set();
 function confirmBox(msg) {
