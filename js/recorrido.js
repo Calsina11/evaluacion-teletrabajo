@@ -93,7 +93,7 @@ export function recorrido(el, ctx) {
   const video = $('video'), ov = $('canvas.overlay'), out = $('canvas.out');
   const work = document.createElement('canvas');
   let stream, running = false, raf, idx = 0, voice = true, lastSaid = '', lastSayT = 0, tilt = null, ori = null, oriAbs = false, oriT = 0, vuelta = null, rumboPantalla = null, live = null, noise = null, speaking = false;
-  let luxVals = [], repetidas = new Set(), dlg = null, hablando = false, orden = [], tok = null, qChain = Promise.resolve(), pend = {};
+  let equipoVisto = { n: 0, laptop: 0, tv: 0 }, luxVals = [], repetidas = new Set(), dlg = null, hablando = false, orden = [], tok = null, qChain = Promise.resolve(), pend = {};
   const cur = () => TOMAS[orden[idx]];
   const aviso = msg => { $('.say').textContent = msg; };
 
@@ -237,7 +237,7 @@ export function recorrido(el, ctx) {
         onEnd: () => { hablando = false; if (noise) noise.paused = false; }
       });
       await dlg.abrir();
-      orden = lista; idx = 0; repetidas = new Set(); luxVals = []; qChain = Promise.resolve(); pend = {};
+      equipoVisto = { n: 0, laptop: 0, tv: 0 }; orden = lista; idx = 0; repetidas = new Set(); luxVals = []; qChain = Promise.resolve(); pend = {};
       const necesita = orden.some(i => ['arriba', 'altura'].includes(TOMAS[i].id));
       if (necesita && (!state.m.ref || orden.length === TOMAS.length)) { await referencia(); if (!dlg) return; }
       startToma();
@@ -315,8 +315,20 @@ export function recorrido(el, ctx) {
   }
 
   // Una toma termina cuando la cámara ha acabado (bien, por tiempo o saltada) y sus preguntas están contestadas
+  // Portátil solo, portátil + monitor, o monitor sin portátil (se asume torre + monitor)
+  function decideEquipo() {
+    const v = equipoVisto; if (v.n < 6) return;
+    const portatil = v.laptop / v.n >= 0.15, monitor = v.tv / v.n >= 0.15;
+    if (!portatil && !monitor) return;
+    state.a.p_equipo = portatil && monitor ? 'portatil_monitor' : portatil ? 'portatil' : 'sobremesa';
+    state.a._equipo_auto = true;
+    state.m.equipoVisto = { ...v };
+    save();
+  }
+
   function fin(k) {
     if (k !== tok) return;
+    if (k.capt && (k.t.id === 'arriba' || k.t.id === 'silla_vista')) decideEquipo();
     if (k.capt && k.q) { tok = null; next(); }
     else if (k.capt) {
       $('.checks').innerHTML = ''; $('.reloj').textContent = ''; $('.hold').hidden = true;
@@ -400,6 +412,12 @@ export function recorrido(el, ctx) {
     if (live.objects && (live.n = (live.n || 0) + 1) % 2 === 1) {
       const od = live.objects.detectForVideo(video, now);
       live.dets = od.detections || [];
+      // equipo: se cuenta en cuántas imágenes aparece un portátil y en cuántas un monitor
+      const t = cur();
+      if (t && (t.id === 'arriba' || t.id === 'silla_vista')) {
+        const v = equipoVisto, ns = new Set(live.dets.filter(d => d.categories[0].score > 0.4).map(d => d.categories[0].categoryName));
+        v.n++; if (ns.has('laptop')) v.laptop++; if (ns.has('tv')) v.tv++;
+      }
     }
     return live.dets || [];
   }
