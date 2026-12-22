@@ -1,0 +1,32 @@
+/* Captura de la habitación (js/espai/captura.js) */
+.cap-intro{max-width:520px;margin:0 auto}
+.cap-intro h2{text-align:center;line-height:1.2;margin:6px 0 12px}
+.cap-fig svg{display:block;width:100%;max-height:170px}
+.cap-pasos{list-style:none;counter-reset:p;margin:0 0 16px;padding:0;display:grid;gap:8px}
+.cap-pasos li{counter-increment:p;position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px 10px 54px;line-height:1.35}
+.cap-pasos li::before{content:counter(p);position:absolute;left:12px;top:12px;width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font-weight:700;display:grid;place-items:center}
+.cap-pasos b{display:block;font-size:16px}.cap-pasos span{color:var(--mut);font-size:14px}
+.cap-intro button{width:100%;margin-bottom:8px}.cap-empezar{font-size:18px;padding:14px}
+.cap-error{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:15px}
+.cap-vivo{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:#0b1220;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.cap-vivo[hidden]{display:none}
+.cap-cam{position:relative;flex:1 1 60%;min-height:0;overflow:hidden;background:#000}
+.cap-cam video,.cap-guia{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cap-cam video{object-fit:cover}.cap-guia{pointer-events:none}
+.cap-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.cap-flash.on{animation:cap-flash .3s ease-out}@keyframes cap-flash{from{opacity:.55}to{opacity:0}}
+.cap-top{position:absolute;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 10px 20px;background:linear-gradient(#000b,#0000);color:#fff}
+.cap-top b{flex:1;font-size:15px;line-height:1.25;text-align:center;text-shadow:0 1px 3px #000}
+.cap-top button{flex:0 0 44px;height:44px;padding:0;border-radius:50%;background:#0f172a99;color:#fff;font-size:17px;line-height:1}.cap-top button[hidden]{display:none}
+.cap-panel{flex:0 0 auto;background:#fff;border-radius:16px 16px 0 0;margin-top:-14px;position:relative;padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+.cap-medio{display:flex;align-items:center;gap:16px}
+.cap-anillo{flex:0 0 clamp(120px,21vh,176px);line-height:0}.cap-anillo svg{width:100%;height:auto}
+.cap-anillo text{font:700 14px system-ui,sans-serif;fill:var(--ink)}
+.cap-s{fill:none;stroke:#e2e8f0;transition:stroke .3s}.cap-s.activo{stroke:#bfcbe0}.cap-s.hecho{stroke:var(--ok)}
+.cap-aguja path{fill:#2563eb40;stroke:var(--blue2);stroke-width:1.5;stroke-linejoin:round}
+.cap-dice{margin:0;font-size:clamp(20px,6vw,25px);line-height:1.2;font-weight:700;color:var(--blue);min-height:3.6em;display:flex;align-items:center}
+.cap-aviso{margin:8px 0 0;font-size:14px;line-height:1.35;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:7px 10px;color:#78350f}
+.cap-btns{display:flex;gap:8px;margin-top:12px}.cap-btns button{flex:1}
+.cap-fin:disabled{background:#eef2f7;color:#64748b;cursor:default}.cap-fin.cap-suave:not(:disabled){background:#dbeafe;color:var(--blue)}
+@media (orientation:landscape){.cap-vivo{flex-direction:row}.cap-panel{flex:0 0 min(42%,380px);border-radius:16px 0 0 16px;margin:0 0 0 -14px;overflow:auto;display:flex;flex-direction:column;justify-content:center}.cap-top{padding-right:24px}}
+@media (prefers-reduced-motion:reduce){.cap-flash.on{animation:none}}

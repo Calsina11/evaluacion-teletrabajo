@@ -200,3 +200,6 @@ body.grabando{overflow:hidden}
 .mq-lienzo canvas{display:block;width:100%!important;height:auto!important}
 .mq-lista{padding-left:20px}.mq-lista li{margin:8px 0}
 .mq-lista .prod{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:6px 8px;margin-top:4px;font-size:14px}
+.btn.sec{background:#e2e8f0;color:var(--ink)}
+a.btn{text-decoration:none;text-align:center}
+.demo-card a.btn{margin:4px 4px 0 0}

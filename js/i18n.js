@@ -12,7 +12,7 @@ export const falta = new Set(); // textos sin traducir (para revisar)
 export async function carga() {
   document.documentElement.lang = lang;
   if (lang !== 'ca') return;
-  try { CA = await (await fetch('data/ca.json')).json(); } catch (e) { console.warn('Sin traducciones', e); }
+  try { CA = await (await fetch(new URL('../data/ca.json', import.meta.url))).json(); } catch (e) { console.warn('Sin traducciones', e); }
   // los textos que no contienen número también se pueden buscar con # (p. ej. "Toma # de #")
 }
 
@@ -55,12 +55,13 @@ export function tr(s) {
   const core = m[2].replace(/\s+/g, ' ');
   let o = busca(core);
   if (o === undefined) {
-    const partes = core.split(/(?<=[.:?!…,])\s+/);
-    if (partes.length > 1) {
-      const t = partes.map(p => busca(p));
-      if (t.every(x => x !== undefined)) o = t.join(' ');
-      else if (t.some(x => x !== undefined)) o = partes.map((p, i) => t[i] ?? p).join(' ');
-    }
+    // primero por frases y, si una no está entera, por trozos separados por comas o dos puntos
+    const junta = (txt, corte, sigue) => {
+      const partes = txt.split(corte);
+      const t = partes.map(p => busca(p) ?? (sigue && sigue(p)));
+      return t.some(x => x !== undefined) ? partes.map((p, i) => t[i] ?? (LETRA.test(p) && falta.add(p.replace(NUM, '#')), p)).join(' ') : undefined;
+    };
+    o = junta(core, /(?<=[.?!…])\s+/, p => junta(p, /(?<=[:,])\s+/));
   }
   if (o === undefined) { falta.add(core.replace(/^(?:ℹ|[^\p{L}\p{N}¿¡«(])+/u, '').replace(NUM, '#')); return s; }
   return m[1] + o + m[3];

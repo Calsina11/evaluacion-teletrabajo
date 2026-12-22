@@ -1,0 +1,31 @@
+/* Página «Escaneo 3D del espacio» (js/espai/app.js) */
+main{max-width:980px}
+.esp-marca{color:#fff;text-decoration:none}
+.esp-ini{max-width:680px;margin:0 auto}
+.esp-ini h1{font-size:clamp(26px,5vw,36px);line-height:1.15;color:var(--blue);margin:12px 0 10px}
+.esp-lead{font-size:18px;color:#334155;margin:0 0 18px}
+.esp-lugar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+.esp-lugar label{border:1px solid var(--line);background:#fff;border-radius:10px;padding:12px;text-align:center;font-weight:600;cursor:pointer}
+.esp-lugar input{position:absolute;opacity:0}
+.esp-lugar label:has(input:checked){border-color:var(--blue2);background:#dbeafe}
+.esp-lugar label:has(input:focus-visible){outline:3px solid #93c5fd}
+.esp-ini>button{display:block;width:100%;font-size:18px;padding:15px;margin-bottom:10px}
+.esp-otros{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.esp-otros .btn,.esp-otros button{background:#e2e8f0;color:var(--ink);text-align:center;font-size:15px;padding:12px 10px}
+.esp-nota{font-size:14px;color:var(--mut);margin:16px 0 0}
+.esp-err{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:10px 12px}
+.esp-cal{max-width:560px;margin:8vh auto 0}
+.esp-cal ol{list-style:none;margin:18px 0;padding:0;display:grid;gap:12px}
+.esp-cal li{color:var(--mut)}.esp-cal li.ya{color:var(--ink)}.esp-cal li.hecho{color:var(--ok)}
+.esp-cal li b{display:block;font-weight:600}
+.esp-barra{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:5px}
+.esp-barra i{display:block;height:100%;width:0;background:var(--blue2);transition:width .3s}.hecho .esp-barra i{background:var(--ok)}
+.esp-cab{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px}
+.esp-datos{display:flex;flex-wrap:wrap;gap:4px 20px;margin:0 0 10px;color:var(--mut)}.esp-datos b{color:var(--ink)}
+.esp-escala{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:14px 0}
+.esp-escala form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.esp-escala input{font:inherit;font-size:18px;width:90px;padding:8px;border:1px solid #94a3b8;border-radius:8px}
+.esp-tabla{width:100%;border-collapse:collapse;font-size:15px}.esp-tabla th,.esp-tabla td{text-align:left;padding:7px 8px 7px 0;border-bottom:1px solid var(--line)}
+.esp-tabla td:nth-child(2){font-variant-numeric:tabular-nums}
+.esp-tabla button{background:none;color:var(--blue2);padding:0;text-align:left;text-decoration:underline;font-weight:600}
+.esp-pie{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}

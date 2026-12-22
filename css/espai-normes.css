@@ -1,0 +1,29 @@
+/* Hallazgos de normativa del espacio en 3D (js/espai/normes.js) */
+.nor{--nor:var(--mut)}
+.nor-mal{--nor:var(--red)}.nor-amb{--nor:#b45309}.nor-ok{--nor:#15803d}.nor-info{--nor:var(--blue2)}
+.nor h3{margin:22px 0 8px;color:var(--blue)}
+.nor-res{border:2px solid var(--nor);border-radius:12px;padding:12px 14px;background:#fff}
+.nor-res strong{font-size:22px;color:var(--nor)}
+.nor-res p{margin:4px 0 10px}
+.nor-cuenta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px}
+.nor-cuenta>span{color:var(--nor)}
+.nor-cuenta b{font-size:18px}
+.nor-h{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--nor);border-radius:10px;padding:12px;margin:10px 0}
+.nor-h.nor-sel{box-shadow:0 0 0 2px var(--blue2)}
+.nor-cab{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.nor-cab h4{margin:0;flex:1 1 200px;font-size:17px;line-height:1.3}
+.nor-chip{background:var(--nor);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;white-space:nowrap}
+.nor-txt,.nor-dato{margin:8px 0 0;font-size:15.5px}
+.nor-prod{background:#eff6ff;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:14px}
+.nor-prod b,.nor-prod span{display:block}
+.nor-norma{display:inline-block;font-size:12px;color:var(--mut);background:#f1f5f9;border-radius:4px;padding:1px 6px;margin-top:8px}
+.nor-ver{display:block;margin-top:10px;min-height:40px}
+.nor-mas{margin:10px 0}
+.nor-mas summary{font-weight:600;padding:6px 0}
+.nor-compra ul{list-style:none;margin:0;padding:0;background:#fff;border:1px solid var(--line);border-radius:10px}
+.nor-compra li{display:flex;gap:12px;padding:10px 12px;border-top:1px solid var(--line)}
+.nor-compra li:first-child{border-top:0}
+.nor-compra li>div{min-width:0}
+.nor-ud{font-weight:800;color:var(--blue);white-space:nowrap}
+.nor-claves,.nor-opc{display:block;font-size:14px;color:var(--mut)}
+.nor-opc{color:var(--blue2);font-weight:600}
