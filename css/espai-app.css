@@ -29,3 +29,11 @@ main{max-width:980px}
 .esp-tabla td:nth-child(2){font-variant-numeric:tabular-nums}
 .esp-tabla button{background:none;color:var(--blue2);padding:0;text-align:left;text-decoration:underline;font-weight:600}
 .esp-pie{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}
+.esp-total{display:flex;justify-content:space-between;align-items:baseline;font-variant-numeric:tabular-nums}.esp-total b{font-size:34px;color:var(--blue)}.esp-total span{color:var(--mut)}
+.esp-barra.gran{height:16px;border-radius:8px;position:relative}.esp-barra.viva:after{content:"";position:absolute;inset:0;width:35%;background:linear-gradient(90deg,#fff0,#ffffffa6,#fff0);animation:espva 1.6s linear infinite}
+@keyframes espva{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+.esp-cal li.ya b:after{content:"";display:inline-block;width:12px;height:12px;margin-left:8px;border:2px solid var(--blue2);border-right-color:#0000;border-radius:50%;vertical-align:-1px;animation:espgira .9s linear infinite}
+@keyframes espgira{to{transform:rotate(1turn)}}
+.esp-fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.esp-fila input{font:inherit;font-size:18px;width:90px;padding:8px;border:1px solid #94a3b8;border-radius:8px}.esp-ok{color:var(--ok)}
+.esp-qr{max-width:560px;margin:4vh auto 0}.esp-codigo{text-align:center}.esp-codigo svg{width:min(300px,80vw);height:auto;background:#fff;border-radius:12px}
+.esp-fotos{display:flex;flex-wrap:wrap;gap:6px}.esp-fotos canvas{border-radius:6px}

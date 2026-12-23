@@ -4,17 +4,19 @@ import { captura, deVideo } from './captura.js';
 import { analiza, pinta } from './normes.js';
 import { monta, NOMBRES } from './visor.js';
 import { PRIVADO } from './fusion.js';
+import { ordenador, movil } from './enlace.js';
 
 const $ = (s, el = document) => el.querySelector(s), main = $('#main'), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const m2 = v => v.toLocaleString(lang === 'ca' ? 'ca' : 'es', { maximumFractionDigits: 1 }), MAX = 40;
-let obrero = null, visor = null, cap = null, est = { lugar: 'oficina', medida: null }, espera = null, vela = null;
+let obrero = null, visor = null, cap = null, union = null, reloj = 0, est = { lugar: 'oficina', medida: null }, espera = null, vela = null;
 
 // ---------- Trabajador en segundo plano ----------
 function trabajador() {
   if (obrero) return obrero; obrero = new Worker(new URL('./obrero.js', import.meta.url), { type: 'module' });
   obrero.onmessage = e => espera?.(e.data); obrero.onerror = e => espera?.({ tipo: 'error', mensaje: 'Este navegador no puede hacer el cálculo. Prueba con Chrome o Safari actualizados.' }); return obrero;
 }
-const limpia = () => { visor?.parar(); visor = null; cap?.parar?.(); cap = null; };
+const limpia = () => { visor?.parar(); visor = null; cap?.parar?.(); cap = null; union?.parar(); union = null; clearInterval(reloj); };
+const PC = matchMedia('(hover: hover) and (pointer: fine)').matches && !/Android|iPhone|iPad/i.test(navigator.userAgent);
 async function despierto(si) { try { if (si) vela = await navigator.wakeLock?.request('screen'); else { await vela?.release(); vela = null; } } catch { } }
 
 // ---------- Inicio ----------
@@ -27,12 +29,12 @@ function inicio(error = '') {
     <div class="esp-lugar" role="radiogroup" aria-label="Tipo de espacio">
       <label><input type="radio" name="lug" value="oficina" ${est.lugar === 'oficina' ? 'checked' : ''}><span>Oficina o sala</span></label>
       <label><input type="radio" name="lug" value="casa" ${est.lugar === 'casa' ? 'checked' : ''}><span>Teletrabajo en casa</span></label></div>
-    <button type="button" id="grabar">Grabar con la cámara</button>
+    ${PC ? '<button type="button" id="conmovil">Grabar con el móvil y calcular aquí</button>' : '<button type="button" id="grabar">Grabar con la cámara</button>'}
     <div class="esp-otros"><label class="btn"><input type="file" id="fich" accept="video/*,image/*" multiple hidden><span>Usar un vídeo o fotos</span></label><button type="button" id="ejemplo">Ver un ejemplo</button><label class="btn"><input type="file" id="abrir" accept=".espai" hidden><span>Abrir un escaneo guardado</span></label></div>
     <p class="esp-nota">No hay que instalar nada y las imágenes no salen de este dispositivo. La primera vez se descargan unos 70 MB: mejor con wifi.</p>
   </section>`;
   main.querySelectorAll('[name=lug]').forEach(r => r.onchange = () => { est.lugar = r.value; });
-  $('#grabar').onclick = () => { trabajador().postMessage({ tipo: 'prepara' }); vacia(); limpia(); main.innerHTML = '<div id="cap"></div>'; cap = captura($('#cap'), { onFoto: manda, onReinicio: vacia, onFin: f => { cap = null; calcula(f); }, onCancelar: () => { cap = null; vacia(); inicio(); } }); };
+  if (PC) $('#conmovil').onclick = conMovil; else $('#grabar').onclick = () => { trabajador().postMessage({ tipo: 'prepara' }); vacia(); limpia(); main.innerHTML = '<div id="cap"></div>'; cap = captura($('#cap'), { onFoto: manda, onReinicio: vacia, onFin: f => { cap = null; calcula(f); }, onCancelar: () => { cap = null; vacia(); inicio(); } }); };
   $('#ejemplo').onclick = () => ejemplo().catch(() => inicio('No se ha podido abrir el ejemplo. Comprueba la conexión.'));
   $('#abrir').onchange = async e => { try { muestra(await lee(await e.target.files[0].arrayBuffer())); } catch { inicio('Este archivo no es un escaneo guardado con esta web.'); } };
   $('#fich').onchange = e => { const l = [...e.target.files]; if (l.length) archivos(l); }; window.scrollTo(0, 0);
@@ -50,11 +52,79 @@ async function archivos(l) {
 
 // ---------- Cálculo ----------
 const FASES = [['leer', 'Leer el vídeo'], ['modelos', 'Descargar los modelos'], ['fotos', 'Medir la profundidad y reconocer objetos'], ['posiciones', 'Situar cada imagen en el espacio'], ['mapa', 'Construir el mapa 3D']];
+const PESO = { leer: 10, modelos: 15, fotos: 60, posiciones: 7, mapa: 8 };
+let paso = null; // {k, p, t, m}: último avance recibido
 function pantallaCalculo(leer) {
-  main.innerHTML = `<section class="esp-cal"><h2>Calculando el mapa 3D</h2><p>No cierres esta pantalla. Tarda unos minutos, según el móvil.</p><ol>${FASES.filter(f => leer || f[0] !== 'leer').map(([k, t]) => `<li data-f="${k}"><b>${t}</b><div class="esp-barra"><i></i></div></li>`).join('')}</ol><p id="queda" class="hint" aria-live="polite"></p><button type="button" class="sec" id="cancela">Cancelar</button></section>`;
-  $('#cancela').onclick = () => { obrero?.terminate(); obrero = null; inicio(); }; despierto(true); window.scrollTo(0, 0);
+  clearInterval(reloj); const t0 = Date.now(), hay = FASES.filter(f => leer || f[0] !== 'leer'), suma = hay.reduce((a, f) => a + PESO[f[0]], 0); let max = 0; paso = null;
+  main.innerHTML = `<section class="esp-cal"><h2>Calculando el mapa 3D</h2>
+    <div class="esp-total"><b id="pct" data-notr>0 %</b><span id="lleva" data-notr>0:00</span></div><div class="esp-barra gran viva" role="progressbar" aria-label="Progreso" aria-valuemin="0" aria-valuemax="100"><i id="tot"></i></div>
+    <p id="queda" aria-live="polite">Preparando las imágenes…</p>
+    <ol>${hay.map(([k, t]) => `<li data-f="${k}"><b>${t}</b><div class="esp-barra"><i></i></div></li>`).join('')}</ol>
+    ${htmlMesa()}<p class="hint">${PC ? 'No cierres esta pantalla.' : 'No cierres esta pantalla ni bloquees el móvil: el cálculo se pararía.'}</p><button type="button" class="sec" id="cancela">Cancelar</button></section>`;
+  ponMesa(true); $('#cancela').onclick = () => { obrero?.terminate(); obrero = null; inicio(); }; despierto(true); window.scrollTo(0, 0);
+  // Cada foto tarda unos segundos: entre aviso y aviso la barra avanza según lo que ha tardado la anterior
+  const pinta = () => {
+    const s = Math.floor((Date.now() - t0) / 1000), q = $('#lleva'); if (!q) return clearInterval(reloj); q.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (!paso) return;
+    const { k, m } = paso, dt = Date.now() - paso.t; let p = paso.p; if (k === 'fotos' && m?.media) p = Math.min(1, p + Math.min(0.5, dt / m.media) / m.total);
+    let v = 0; for (const [f] of hay) { if (f === k) { v += PESO[f] * p; break; } v += PESO[f]; } max = Math.max(max, Math.min(99, 100 * v / suma)); $('#pct').textContent = `${Math.floor(max)} %`; $('#tot').style.width = `${max}%`; $('.gran').setAttribute('aria-valuenow', Math.floor(max)); const i = $(`[data-f=${k}] i`); if (i) i.style.width = `${p * 100}%`;
+    if (dt > 90000) $('#queda').textContent = PC ? 'Está tardando más de lo normal. Sigue calculando.' : 'Está tardando más de lo normal. Si no avanza, abre esta web en un ordenador y graba con el código QR: allí va mucho más rápido.';
+  };
+  reloj = setInterval(pinta, 500);
 }
-function fase(k, p) { const i = FASES.findIndex(f => f[0] === k); FASES.forEach(([q], j) => { const li = $(`[data-f=${q}]`); if (!li) return; const v = j < i ? 1 : j === i ? p : null; if (v === null) return; li.classList.toggle('hecho', v >= 1); li.classList.toggle('ya', v < 1); $('i', li).style.width = `${v * 100}%`; }); }
+const DICE = { modelos: 'Descargando los modelos (solo la primera vez)…', posiciones: 'Encajando las fotos entre sí…', mapa: 'Construyendo la habitación…' };
+function fase(k, p, m) {
+  paso = { k, p, t: Date.now(), m }; const i = FASES.findIndex(f => f[0] === k); FASES.forEach(([q], j) => { const li = $(`[data-f=${q}]`); if (!li) return; const v = j < i ? 1 : j === i ? p : 0; li.classList.toggle('hecho', v >= 1); li.classList.toggle('ya', j === i && v < 1); $('i', li).style.width = `${v * 100}%`; });
+  const q = $('#queda'); if (!q || k === 'leer') return;
+  q.textContent = k !== 'fotos' ? DICE[k] : `Foto ${Math.min(m.total, m.n + 1)} de ${m.total}.` + (m.queda > 5 ? m.queda > 90 ? ` Faltan unos ${Math.round(m.queda / 60)} minutos para esta parte.` : ` Faltan unos ${Math.round(m.queda / 10) * 10 || 10} segundos para esta parte.` : '');
+}
+// La altura de la mesa se pide mientras se espera: con ese dato las medidas pasan de ±15 % a ±6 %
+const htmlMesa = () => `<section class="esp-escala"><b>Mientras tanto: ¿cuánto mide de alto la mesa?</b><p class="hint">Mídela con una cinta, del suelo al tablero. Es opcional, pero con ese dato todas las medidas salen más exactas.</p><div class="esp-fila"><label for="mesa">Altura de la mesa</label><input id="mesa" inputmode="decimal" autocomplete="off" value="${est.medida?.mesa ? Math.round(est.medida.mesa * 100) : ''}"><span>cm</span><b id="mesaok" class="esp-ok" role="status"></b></div></section>`;
+function ponMesa(calculando) {
+  $('#mesa').oninput = e => { const v = parseFloat(e.target.value.replace(',', '.')), ok = v >= 40 && v <= 130; est.medida = ok ? { mesa: v / 100 } : null; $('#mesaok').textContent = ok ? 'Apuntado' : ''; if (calculando) trabajador().postMessage({ tipo: 'medida', medida: est.medida }); };
+}
+
+// ---------- Ordenador + móvil ----------
+async function conMovil() {
+  limpia(); vacia(); trabajador().postMessage({ tipo: 'prepara' }); let F = [], cerrado = false;
+  main.innerHTML = `<section class="esp-qr"><h2>Graba con el móvil</h2><p id="uestado" role="status">Preparando el código…</p><div id="ucaja"></div><button type="button" class="sec" id="cancela">Cancelar</button></section>`;
+  $('#cancela').onclick = () => { cerrado = true; vacia(); inicio(); }; window.scrollTo(0, 0); const di = t => { const q = $('#uestado'); if (q) q.textContent = t; };
+  const cuenta = () => { const q = $('#ucuenta'); if (q) q.textContent = F.length === 1 ? '1 foto recibida' : `${F.length} fotos recibidas`; };
+  const grabando = () => {
+    di('Móvil conectado. Sigue las instrucciones del móvil: las fotos llegan aquí solas y ya se van calculando.'); if ($('#ufotos')) return;
+    $('#ucaja').innerHTML = `<p><b id="ucuenta"></b></p><div id="ufotos" class="esp-fotos"></div>${htmlMesa()}`; ponMesa(false); cuenta(); despierto(true);
+  };
+  try {
+    const [u] = await Promise.all([ordenador({
+      onEstado: e => e === 'conectado' ? grabando() : di('Se ha cortado la conexión con el móvil. Esperando a que vuelva…'),
+      onFoto: f => { F.push(f); manda(f); const c = lienzo(66, Math.round(66 * f.img.height / f.img.width)); c.getContext('2d').drawImage(f.img, 0, 0, c.width, c.height); $('#ufotos')?.append(c); cuenta(); },
+      onVacia: () => { F = []; vacia(); $('#ufotos')?.replaceChildren(); cuenta(); },
+      onFin: () => { const u = union; union = null; setTimeout(() => u?.parar(), 4000); calcula(F); } // margen para que el móvil reciba el último aviso
+    }), cargaQR()]);
+    if (cerrado) return u.parar(); union = u; const url = new URL('./', location.href).href + '#m=' + u.id, q = window.qrcode(0, 'M'); q.addData(url); q.make(); di('Escanea este código con la cámara del móvil.');
+    $('#ucaja').innerHTML = `<div class="esp-codigo">${q.createSvgTag(6, 8, 'Código QR', '')}</div><p class="hint">Mejor con el móvil y el ordenador en la misma wifi. No cierres esta página.</p><p class="hint">Las fotos pasan directamente del móvil al ordenador, cifradas. No se guardan en ningún servidor.</p>`; window.__union = url;
+  } catch (e) { console.warn(e); if (!cerrado) inicio('No se ha podido preparar la conexión con el móvil. Comprueba internet, o graba desde el móvil y calcula allí.'); }
+}
+const cargaQR = () => window.qrcode ? null : new Promise((ok, ko) => { const s = document.createElement('script'); s.src = new URL('../../vendor/qrcode/qrcode.js', import.meta.url); s.onload = ok; s.onerror = ko; document.head.append(s); });
+async function desdeMovil(id) {
+  limpia(); let F = [], u = null, fin = false, estado = '';
+  const pag = (t, x, b = '') => { main.innerHTML = `<section class="esp-qr"><h2>${t}</h2><p>${x}</p>${b}</section>`; };
+  const aqui = () => { u?.parar(); history.replaceState(null, '', location.pathname); est.medida = null; vacia(); calcula(F); };
+  const graba = () => {
+    F = []; fin = false; main.innerHTML = '<div id="cap"></div>';
+    cap = captura($('#cap'), { onFoto: f => { F.push(f); u.foto(f); }, onReinicio: () => { F = []; u.vacia(); }, onCancelar: () => { cap = null; u.vacia(); F = []; pag('Grabación cancelada', 'El ordenador sigue esperando.', '<button type="button" id="otra">Grabar otra vez</button>'); $('#otra').onclick = graba; }, onFin: f => { cap = null; F = f; enviando(); u.fin().then(() => { fin = true; prog(...ult); }); if (estado === 'fallo') fallo(); } });
+  };
+  const enviando = () => { pag('Enviando las fotos al ordenador', 'No cierres esta pantalla.', '<div class="esp-barra gran viva"><i id="env"></i></div>'); prog(...ult); };
+  let ult = [0, 1]; const prog = (a, b) => { ult = [a, b]; const i = $('#env'); if (i) i.style.width = `${100 * a / b}%`; if (fin && a >= b) { fin = false; u.parar(); pag('Listo', 'Ya puedes dejar el móvil. El resultado sale en el ordenador.'); } };
+  const fallo = () => {
+    pag('No se ha podido conectar con el ordenador', 'Comprueba que los dos están en la misma wifi y que la página del ordenador sigue abierta.', `<button type="button" id="rein">Volver a intentarlo</button> ${F.length ? '<button type="button" class="sec" id="aqui">Calcular en este móvil</button>' : '<button type="button" class="sec" id="solo">Usar solo el móvil</button>'}`);
+    $('#rein').onclick = () => { F.length ? enviando() : pag('Conectando con el ordenador…', 'Tarda unos segundos.'); u.reintenta(); }; if ($('#aqui')) $('#aqui').onclick = aqui; if ($('#solo')) $('#solo').onclick = () => { u.parar(); history.replaceState(null, '', location.pathname); inicio(); };
+  };
+  pag('Conectando con el ordenador…', 'Tarda unos segundos.');
+  u = await movil(id, { onProgreso: prog, onEstado: e => {
+    estado = e; if (e === 'ocupado') return pag('Este código ya se ha usado', 'Pide un código nuevo en el ordenador.');
+    if (e === 'conectado' && !cap && !fin && !F.length) graba(); if (e === 'fallo' && !cap) fallo(); // si se corta grabando, se sigue y se avisa al final
+  } });
+}
 const lienzo = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 function saca(img, w, h) { const c = lienzo(w, h), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; }
 function nitidez(g, w, h) { let s = 0, q = 0, n = 0; for (let y = 2; y < h - 2; y += 2) for (let x = 2; x < w - 2; x += 2) { const k = y * w + x, l = 4 * g[k] - g[k - 1] - g[k + 1] - g[k - w] - g[k + w]; s += l; q += l * l; n++; } return q / n - (s / n) ** 2; }
@@ -77,7 +147,7 @@ function calcula(fotogramas, leido = false) {
   import('../clip.js').then(C => C.preloadClip()).catch(() => { }); // se necesita al final
   const mx = F.map(f => f.nitidez).sort((a, b) => a - b)[F.length >> 1] || 1;
   espera = async m => {
-    if (m.tipo === 'progreso') { fase(m.fase, m.p); const q = $('#queda'); if (q) q.textContent = m.fase === 'fotos' && m.queda > 5 ? m.queda > 90 ? `Faltan unos ${Math.round(m.queda / 60)} minutos para esta parte.` : `Faltan unos ${Math.round(m.queda / 10) * 10 || 10} segundos para esta parte.` : ''; return; }
+    if (m.tipo === 'progreso') return fase(m.fase, m.p, m);
     if (m.tipo === 'error') return inicio(m.mensaje);
     if (m.tipo === 'listo') { try { await acaba(m, F); } catch (e) { console.error(e); inicio('No se ha podido dibujar el mapa 3D.'); } }
   };
@@ -155,8 +225,8 @@ window.__sinTraducir = falta; window.__calcula = calcula; window.__manda = manda
 document.querySelectorAll('.langsw button').forEach(b => { b.classList.toggle('on', b.dataset.l === lang); b.onclick = () => setLang(b.dataset.l); });
 (async () => {
   // La primera vez se recarga la página una vez para que el service worker active el cálculo con varios núcleos
-  if ('serviceWorker' in navigator && !window.crossOriginIsolated) {
+  if (!location.hash.startsWith('#m=') && 'serviceWorker' in navigator && !window.crossOriginIsolated) {
     try { await navigator.serviceWorker.register(new URL('../../espai/sw.js', import.meta.url)); await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(r, 4000))]); if (!sessionStorage.getItem('esp-sw')) { sessionStorage.setItem('esp-sw', '1'); location.reload(); return; } } catch { }
   }
-  await cargaIdioma(); observa(); if (/[?#]ejemplo|[?#]exemple/.test(location.href)) ejemplo().catch(() => inicio()); else inicio();
+  await cargaIdioma(); observa(); const con = location.hash.match(/^#m=(espai-[0-9a-f]{32})$/); if (con) desdeMovil(con[1]); else if (/[?#]ejemplo|[?#]exemple/.test(location.href)) ejemplo().catch(() => inicio()); else inicio();
 })();
