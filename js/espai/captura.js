@@ -89,7 +89,8 @@ const T = {
 };
 const FASE = { nivel: 'Primera vuelta: con el móvil recto', abajo: 'Segunda vuelta: mirando al suelo', techo: 'Opcional: el techo', sinGiro: 'Una vuelta entera' };
 
-export function captura(el, { onFin, onCancelar } = {}) {
+// onFoto recibe cada foto en cuanto se hace y onReinicio avisa de que las anteriores ya no valen
+export function captura(el, { onFin, onCancelar, onFoto, onReinicio } = {}) {
   el.innerHTML = `
     <div class="cap-intro">
       <div class="cap-fig">${FIG}</div>
@@ -233,6 +234,7 @@ export function captura(el, { onFin, onCancelar } = {}) {
     const avisa = fotos().length;
     const [W, H] = tam(video);
     puntos = objetivos(W && H ? Math.max(W, H) / Math.min(W, H) : 4 / 3);
+    if (avisa) onReinicio?.();
     libres = []; yaw0 = null; zona = null; ventana = null; refMini = null; ultimaFoto = performance.now();
     ponFase('nivel'); pintaAnillo();
     if (avisa) di('Se ha interrumpido. Empezamos la vuelta otra vez.', true);
@@ -262,7 +264,7 @@ export function captura(el, { onFin, onCancelar } = {}) {
   function guarda(p, m) {
     if (yaw0 === null) { yaw0 = m.o.bruto; m.o.yaw = 0; }
     p.foto = { img: m.img, R: rotacionDe(m.o.yaw, m.o.pitch, m.o.roll), yaw: m.o.yaw, pitch: m.o.pitch, roll: m.o.roll, t: (m.t - t0) / 1000 };
-    p.hechoT = performance.now(); ultimaFoto = p.hechoT; zona = null; destello();
+    p.hechoT = performance.now(); ultimaFoto = p.hechoT; zona = null; destello(); onFoto?.(p.foto);
     if (exposicion === 'auto') fijaExposicion(m.brillo);
     if (fase === 'nivel' && !faltan('nivel').length) { ponFase('abajo'); if (faltan('abajo').length) di('Muy bien. Ahora inclina el móvil hacia el suelo y da otra vuelta despacio.', true); }
     if (fase === 'abajo' && !faltan('abajo').length) { ponFase('techo'); di('Muy bien. Si quieres, enfoca también el techo. Si no, pulsa terminar.', true); }
@@ -305,7 +307,7 @@ export function captura(el, { onFin, onCancelar } = {}) {
     const m = ventana.m; ventana = null;
     if (refMini && cambio(refMini, m.mini) < 5) return; // no se ha movido
     refMini = m.mini; ultimaFoto = now;
-    libres.push({ img: m.img, R: null, yaw: null, pitch: null, roll: null, t: (m.t - t0) / 1000 });
+    libres.push({ img: m.img, R: null, yaw: null, pitch: null, roll: null, t: (m.t - t0) / 1000 }); onFoto?.(libres[libres.length - 1]);
     if (exposicion === 'auto') fijaExposicion(m.brillo);
     pintaAnillo();
     if (libres.length >= SIN_GIRO_N) termina();
@@ -474,7 +476,7 @@ export function captura(el, { onFin, onCancelar } = {}) {
 
 // ---------- Vídeo ya grabado ----------
 // Se recorre el vídeo a unas 3 imágenes por segundo y de cada tramo se queda la más nítida.
-export async function deVideo(file, { onProgreso } = {}) {
+export async function deVideo(file, { onProgreso, onFoto } = {}) {
   const v = document.createElement('video'), url = URL.createObjectURL(file);
   v.muted = true; v.playsInline = true; v.preload = 'auto';
   const evento = (n, ms) => new Promise((ok, ko) => {
@@ -495,7 +497,7 @@ export async function deVideo(file, { onProgreso } = {}) {
     if (!isFinite(v.duration)) { const p = evento('durationchange', 8000).catch(() => { }); v.currentTime = 1e7; await p; await espera(150); }
     const dur = isFinite(v.duration) ? v.duration : v.currentTime;
     if (!(dur >= 4)) throw new Error('El vídeo es demasiado corto. Graba una vuelta entera, despacio.');
-    const N = lim(Math.round(dur), 28, 45), por = lim(Math.round(3 * dur / N), 1, 4), ini = Math.min(.3, dur * .02), paso = (dur - 2 * ini) / N;
+    const N = lim(Math.round(dur), 28, 40), por = lim(Math.round(3 * dur / N), 1, 4), ini = Math.min(.3, dur * .02), paso = (dur - 2 * ini) / N;
     const mide = medidor(), res = [];
     let fallos = 0;
     for (let i = 0; i < N; i++) {
@@ -506,7 +508,7 @@ export async function deVideo(file, { onProgreso } = {}) {
         const med = mide(v), pts = med.brillo < 8 ? -1 : med.nitidez * (1 - .25 * Math.abs(2 * f - 1));
         if (pts >= 0 && (!mejor || pts > mejor.pts)) { const img = copia(v, libre); libre = mejor?.img || null; mejor = { img, pts, t: v.currentTime }; }
       }
-      if (mejor) res.push({ img: mejor.img, R: null, yaw: null, pitch: null, roll: null, t: mejor.t });
+      if (mejor) { res.push({ img: mejor.img, R: null, yaw: null, pitch: null, roll: null, t: mejor.t }); onFoto?.(res[res.length - 1]); }
       onProgreso && onProgreso((i + 1) / N);
     }
     if (res.length < 12) throw new Error('El vídeo se ve demasiado oscuro. Enciende la luz y grábalo otra vez.');

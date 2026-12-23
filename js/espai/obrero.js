@@ -49,17 +49,35 @@ function proyecta(o, sit, fotos) {
   return { foto: o.vista, x: Math.max(0, a), y: Math.max(0, b), X: Math.min(1, d), Y: Math.min(1, e) };
 }
 
+// Las imágenes se analizan de una en una según llegan (también mientras se graba o se lee el vídeo)
+let cola = Promise.resolve(), hechas = new Map(), pendientes = new Map(), fallo = null, turno = 0, quiere = null, media = 0;
+function analiza(id, F) {
+  const t = turno; pendientes.set(id, F);
+  cola = cola.then(async () => {
+    if (t !== turno || !pendientes.has(id) || (quiere && !quiere.has(id))) return;
+    await carga(); const t0 = performance.now(); Object.assign(F, await mira(F)); delete F.paraProf; delete F.paraClas;
+    if (t !== turno) return;
+    pendientes.delete(id); hechas.set(id, F); const ms = performance.now() - t0; media = media ? 0.7 * media + 0.3 * ms : ms; avanza();
+  }).catch(e => { fallo = e; }); // queda pendiente y se reintenta al calcular
+}
+function avanza() { if (!quiere) return; let n = 0; for (const i of quiere) if (hechas.has(i)) n++; dice('fotos', n / quiere.size, { n, total: quiere.size, queda: media * (quiere.size - n) / 1000 }); }
+function falla(e) { console.error(e); postMessage({ tipo: 'error', mensaje: /memory|alloc|OOM/i.test(e.message) ? 'El móvil se ha quedado sin memoria. Cierra otras pestañas y vuelve a probar.' : e.message }); }
+
 onmessage = async ({ data }) => {
   try {
-    if (data.tipo === 'prepara') { await carga(); return; }
+    if (data.tipo === 'prepara') { await carga().catch(() => { }); return; } // si falla, se reintenta al calcular
     if (data.tipo === 'escala') { if (memoria) monta(data.medida); return; }
+    if (data.tipo === 'vacia') { turno++; hechas = new Map(); pendientes = new Map(); quiere = null; return; }
+    if (data.tipo === 'foto') { analiza(data.id, data.foto); return; }
     if (data.tipo !== 'calcula') return;
-    await carga(); const t0 = performance.now(), F = data.fotos; dice('fotos', 0, { n: 0, total: F.length });
-    for (let i = 0; i < F.length; i++) { Object.assign(F[i], await mira(F[i])); delete F[i].paraProf; delete F[i].paraClas; dice('fotos', (i + 1) / F.length, { n: i + 1, total: F.length, queda: (performance.now() - t0) / (i + 1) * (F.length - i - 1) / 1000 }); }
+    const t = turno; quiere = new Set(data.ids); await carga(); avanza(); await cola;
+    for (const i of data.ids) if (pendientes.has(i)) analiza(i, pendientes.get(i));
+    await cola; if (t !== turno) return; if (data.ids.some(i => !hechas.has(i))) throw fallo;
+    const F = data.ids.map((id, i) => Object.assign(hechas.get(id), { nitidez: data.nitidez[i] })); hechas = new Map(); pendientes = new Map(); quiere = null;
     // sensor (convenio three.js) → ejes internos de la cámara (y abajo, z delante)
     const con = F.every(f => f.R); for (const f of F) { f.R = con ? mm(f.R, [1, 0, 0, 0, -1, 0, 0, 0, -1]) : null; f.excluye = (x, y) => f.etiq[Math.min(f.ph - 1, Math.floor(y * f.ph)) * f.pw + Math.min(f.pw - 1, Math.floor(x * f.pw))] === PERSONA; }
     const r = posiciones(F, { progreso: p => dice('posiciones', p) });
     if (r.vale.length < Math.min(6, F.length)) throw new Error('No se han podido enlazar las imágenes. Graba otra vez más despacio y con buena luz.');
     memoria = { fotos: r.vale.map(i => F[i]), r, vertical: con, todas: F.length }; monta(data.medida);
-  } catch (e) { console.error(e); postMessage({ tipo: 'error', mensaje: /memory|alloc|OOM/i.test(e.message) ? 'El móvil se ha quedado sin memoria. Cierra otras pestañas y vuelve a probar.' : e.message }); }
+  } catch (e) { falla(e); }
 };

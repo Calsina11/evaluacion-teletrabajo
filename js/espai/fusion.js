@@ -59,7 +59,8 @@ export function situa(fotos, r, { medida = null, vertical = false } = {}) {
   const hy = (cl, s) => nb.P.filter((p, i) => cl.includes(nb.K[i]) && nb.N[i][1] * s > 0.8).map(p => p[1]);
   const ysuelo = hy([C.suelo, C.alfombra], 1), ms = moda(ysuelo, 0.08), y0 = ms && ms.n > 25 ? cuantil(ysuelo.filter(y => Math.abs(y - ms.v) < 0.15), 0.5) : cuantil(nb.P.map(p => p[1]), 0.01), haySuelo = !!(ms && ms.n > 25);
   // escala: la medida conocida (mesa o folio), la puerta, o la del modelo de profundidad corregida por la focal
-  const fe = f * fotos[0].pw / fotos[0].w, kModelo = fe / 598 * Math.exp(-0), mesas = hy([C.mesa], 1).map(y => y - y0), mt = moda(mesas.filter(y => y > 0.2), 0.05); let s = kModelo, fuente = 'modelo', error = 0.15;
+  // la escala del modelo se calibró a 518 px; con imágenes más pequeñas da distancias algo mayores (medido: 8 % a 420 px, 12 % a 364 px)
+  const G = fotos[0], lado = Math.max(G.pw, G.ph), fe = f * 518 / Math.max(G.w, G.h), kModelo = fe / 598 * (1 - Math.max(0, 518 - lado) * 0.0008), mesas = hy([C.mesa], 1).map(y => y - y0), mt = moda(mesas.filter(y => y > 0.2), 0.05); let s = kModelo, fuente = 'modelo', error = 0.15;
   if (medida?.mesa && mt && mt.n > 15 && haySuelo) { const s1 = medida.mesa / mt.v; if (s1 / kModelo > 0.6 && s1 / kModelo < 1.6) { s = s1; fuente = 'mesa'; error = 0.06; } }
   else if (medida?.escala) { s = medida.escala; fuente = 'folio'; error = 0.06; }
   gira([1, 0, 0, 0, 1, 0, 0, 0, 1], s, [0, -y0 * s, 0]);

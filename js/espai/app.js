@@ -32,20 +32,20 @@ function inicio(error = '') {
     <p class="esp-nota">No hay que instalar nada y las imágenes no salen de este dispositivo. La primera vez se descargan unos 70 MB: mejor con wifi.</p>
   </section>`;
   main.querySelectorAll('[name=lug]').forEach(r => r.onchange = () => { est.lugar = r.value; });
-  $('#grabar').onclick = () => { trabajador().postMessage({ tipo: 'prepara' }); limpia(); main.innerHTML = '<div id="cap"></div>'; cap = captura($('#cap'), { onFin: f => { cap = null; calcula(f); }, onCancelar: () => { cap = null; inicio(); } }); };
+  $('#grabar').onclick = () => { trabajador().postMessage({ tipo: 'prepara' }); vacia(); limpia(); main.innerHTML = '<div id="cap"></div>'; cap = captura($('#cap'), { onFoto: manda, onReinicio: vacia, onFin: f => { cap = null; calcula(f); }, onCancelar: () => { cap = null; vacia(); inicio(); } }); };
   $('#ejemplo').onclick = () => ejemplo().catch(() => inicio('No se ha podido abrir el ejemplo. Comprueba la conexión.'));
   $('#abrir').onchange = async e => { try { muestra(await lee(await e.target.files[0].arrayBuffer())); } catch { inicio('Este archivo no es un escaneo guardado con esta web.'); } };
   $('#fich').onchange = e => { const l = [...e.target.files]; if (l.length) archivos(l); }; window.scrollTo(0, 0);
 }
 async function archivos(l) {
-  trabajador().postMessage({ tipo: 'prepara' }); pantallaCalculo(true); let f = [];
+  trabajador().postMessage({ tipo: 'prepara' }); vacia(); pantallaCalculo(true); let f = [];
   try {
     const v = l.filter(x => x.type.startsWith('video') || /\.(mp4|mov|webm|m4v)$/i.test(x.name)), i = l.filter(x => !v.includes(x)); let k = 0;
-    for (const x of v) { f.push(...await deVideo(x, { onProgreso: p => fase('leer', (k + p) / (v.length + (i.length ? 1 : 0))) })); k++; }
-    for (const x of i) { const b = await createImageBitmap(x, { imageOrientation: 'from-image' }), e = Math.min(1, 960 / Math.max(b.width, b.height)), c = lienzo(Math.round(b.width * e), Math.round(b.height * e)); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close?.(); f.push({ img: c, R: null }); }
+    for (const x of v) { f.push(...await deVideo(x, { onFoto: manda, onProgreso: p => fase('leer', (k + p) / (v.length + (i.length ? 1 : 0))) })); k++; }
+    for (const x of i) { const b = await createImageBitmap(x, { imageOrientation: 'from-image' }), e = Math.min(1, 960 / Math.max(b.width, b.height)), c = lienzo(Math.round(b.width * e), Math.round(b.height * e)); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close?.(); f.push({ img: c, R: null }); manda(f[f.length - 1]); }
     if (f.length < 6) throw new Error('Hacen falta al menos 6 fotos que se solapen, o un vídeo de unos 40 segundos.');
     calcula(f, true);
-  } catch (e) { inicio(e.message); }
+  } catch (e) { vacia(); inicio(e.message); }
 }
 
 // ---------- Cálculo ----------
@@ -59,22 +59,29 @@ const lienzo = (w, h) => { const c = document.createElement('canvas'); c.width =
 function saca(img, w, h) { const c = lienzo(w, h), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; }
 function nitidez(g, w, h) { let s = 0, q = 0, n = 0; for (let y = 2; y < h - 2; y += 2) for (let x = 2; x < w - 2; x += 2) { const k = y * w + x, l = 4 * g[k] - g[k - 1] - g[k + 1] - g[k - w] - g[k + w]; s += l; q += l * l; n++; } return q / n - (s / n) ** 2; }
 
+// Cada imagen se manda a analizar en cuanto existe: así el cálculo avanza mientras se graba
+let numero = 0, medidas = null; // {w, h}: todas con la misma cámara y orientación
+const vacia = () => { medidas = null; trabajador().postMessage({ tipo: 'vacia' }); };
+function manda(f) {
+  const w0 = f.img.width, h0 = f.img.height; medidas ||= { w: w0, h: h0 }; if (w0 !== medidas.w || h0 !== medidas.h) return;
+  const L = Math.max(w0, h0), e = 640 / L, w = Math.round(w0 * e), h = Math.round(h0 * e), d = saca(f.img, w, h), gris = new Uint8Array(w * h); for (let i = 0; i < gris.length; i++) gris[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
+  // 420 px de lado para la profundidad: la mitad de tiempo que a 518 con solo un 1,5 % de diferencia
+  const pw = Math.round(w0 * 420 / L / 14) * 14, ph = Math.round(h0 * 420 / L / 14) * 14, s = 384 / Math.min(w0, h0), sw = Math.round(w0 * s / 32) * 32, sh = Math.round(h0 * s / 32) * 32;
+  const foto = { w, h, gris, R: f.R ? [...f.R] : null, paraProf: { data: saca(f.img, pw, ph), w: pw, h: ph }, paraClas: { data: saca(f.img, sw, sh), w: sw, h: sh } };
+  f.id = ++numero; f.nitidez = nitidez(gris, w, h); trabajador().postMessage({ tipo: 'foto', id: f.id, foto }, [gris.buffer, foto.paraProf.data.buffer, foto.paraClas.data.buffer]);
+}
 function calcula(fotogramas, leido = false) {
   if (!leido) pantallaCalculo(false);
-  let F = fotogramas; if (F.length > MAX) F = Array.from({ length: MAX }, (_, i) => fotogramas[Math.round(i * (fotogramas.length - 1) / (MAX - 1))]);
-  const w0 = F[0].img.width, h0 = F[0].img.height; F = F.filter(f => f.img.width === w0 && f.img.height === h0); // todas con la misma cámara y orientación
-  const env = F.map(f => {
-    const L = Math.max(w0, h0), e = 640 / L, w = Math.round(w0 * e), h = Math.round(h0 * e), d = saca(f.img, w, h), gris = new Uint8Array(w * h); for (let i = 0; i < gris.length; i++) gris[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
-    const pw = Math.round(w0 * 518 / L / 14) * 14, ph = Math.round(h0 * 518 / L / 14) * 14, s = 384 / Math.min(w0, h0), sw = Math.round(w0 * s / 32) * 32, sh = Math.round(h0 * s / 32) * 32;
-    return { w, h, gris, R: f.R ? [...f.R] : null, nitidez: nitidez(gris, w, h), paraProf: { data: saca(f.img, pw, ph), w: pw, h: ph }, paraClas: { data: saca(f.img, sw, sh), w: sw, h: sh } };
-  });
-  const mx = env.map(e => e.nitidez).sort((a, b) => a - b)[env.length >> 1] || 1; env.forEach(e => { e.nitidez = Math.max(0.25, Math.min(1, e.nitidez / mx)); });
+  fotogramas.forEach(f => { if (!f.id) manda(f); });
+  let F = fotogramas.filter(f => f.id); if (F.length > MAX) { const T = F; F = Array.from({ length: MAX }, (_, i) => T[Math.round(i * (T.length - 1) / (MAX - 1))]); }
+  import('../clip.js').then(C => C.preloadClip()).catch(() => { }); // se necesita al final
+  const mx = F.map(f => f.nitidez).sort((a, b) => a - b)[F.length >> 1] || 1;
   espera = async m => {
     if (m.tipo === 'progreso') { fase(m.fase, m.p); const q = $('#queda'); if (q) q.textContent = m.fase === 'fotos' && m.queda > 5 ? m.queda > 90 ? `Faltan unos ${Math.round(m.queda / 60)} minutos para esta parte.` : `Faltan unos ${Math.round(m.queda / 10) * 10 || 10} segundos para esta parte.` : ''; return; }
     if (m.tipo === 'error') return inicio(m.mensaje);
     if (m.tipo === 'listo') { try { await acaba(m, F); } catch (e) { console.error(e); inicio('No se ha podido dibujar el mapa 3D.'); } }
   };
-  trabajador().postMessage({ tipo: 'calcula', fotos: env, medida: est.medida }, env.flatMap(e => [e.gris.buffer, e.paraProf.data.buffer, e.paraClas.data.buffer]));
+  trabajador().postMessage({ tipo: 'calcula', ids: F.map(f => f.id), nitidez: F.map(f => Math.max(0.25, Math.min(1, f.nitidez / mx))), medida: est.medida });
 }
 
 // Atlas con todos los fotogramas, ya con lo privado pixelado (pantallas, fotos, carteles, libros y personas)
@@ -144,7 +151,7 @@ async function lee(buf) {
 async function ejemplo() { main.innerHTML = '<p>Abriendo el ejemplo…</p>'; const r = await fetch(new URL('../../espai/exemple.espai', import.meta.url)); if (!r.ok) throw new Error(); const d = await lee(await r.arrayBuffer()); d.ejemplo = true; muestra(d); }
 
 // ---------- Arranque ----------
-window.__sinTraducir = falta; window.__calcula = calcula; window.__escribe = escribe;
+window.__sinTraducir = falta; window.__calcula = calcula; window.__manda = manda; window.__escribe = escribe;
 document.querySelectorAll('.langsw button').forEach(b => { b.classList.toggle('on', b.dataset.l === lang); b.onclick = () => setLang(b.dataset.l); });
 (async () => {
   // La primera vez se recarga la página una vez para que el service worker active el cálculo con varios núcleos
